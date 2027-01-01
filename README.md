@@ -4,6 +4,8 @@ Survival-based PD model for IFRS 9 / TFRS 9.
 
 ## NB01 - TTC baseline
 
+![Overview of NB01: data, segments, Kaplan-Meier, TL-GE, PD term structure and backtests](images/ttc_base_overview.jpg)
+
 `notebooks/01_ttc_baseline.ipynb` builds a through-the-cycle monthly base PD term structure over 120 months for each segment. It is the baseline for the forward-looking model in NB02.
 
 **Input:** `processed/cohort_train` in R2, one row per account and snapshot, read with `src/data_io.py`.
@@ -139,6 +141,10 @@ F(t) = \exp\left(-c \left[\ln\left(1 - e^{-\lambda t}\right)\right]^2\right), \q
 \min_{c,\,\lambda}\ \frac{\sum_k n(k)\,\left(S_{TLGE}(k) - S_{KM}(k)\right)^2}{\sum_k n(k)}
 ```
 
+![Kaplan-Meier and TL-GE survival curves for 11 segments](images/01_km_vs_tlge.png)
+
+*Kaplan-Meier (blue) and the fitted TL-GE curve (orange). The dotted line marks the last observed month; TL-GE is extrapolated beyond it. Each panel has its own vertical scale.*
+
 ### 4. From survival to PD
 
 Everything is derived from $S(k)$, the probability of no default up to month $k$, with $S(0) = 1$.
@@ -189,6 +195,14 @@ For a longer period, the same rules apply. With $S(12) = 0.941093$ and $S(24) = 
 
 Use `marginal_pd` to weight the loss of each month in ECL. Use `h0` as the baseline for NB02, where the macroeconomic factors scale the conditional PD. Do not add up `h0` to obtain a cumulative PD.
 
+![Conditional marginal PD by month for 11 segments](images/02_h0_by_segment.png)
+
+*Conditional marginal PD `h0(k)` on a log scale: new accounts on the left, seasoned accounts on the right.*
+
+![Cumulative PD by month for 11 segments](images/03_cum_pd_by_segment.png)
+
+*Cumulative PD. Riskier segments have darker lines, and the lines do not cross within a group.*
+
 ### 5. Backtests
 
 | # | Test | Green | Amber | Red |
@@ -212,6 +226,10 @@ R^2 = 1 - \frac{\sum_k n(k)\,\left(S_{TLGE}(k) - S_{KM}(k)\right)^2}{\sum_k n(k)
 An R² of 100% means that the two curves are identical. An R² of 0% means that TL-GE is no better than a flat line at the mean.
 
 The notebook also reports three measures that are not judged: the weighted RMSE, the largest gap, and the share of months inside the 95% bootstrap band of Kaplan-Meier (band coverage).
+
+![TL-GE curve against the 95% bootstrap band of Kaplan-Meier](images/04_curve_fit_band.png)
+
+*The 95% bootstrap band of Kaplan-Meier. Red crosses mark the months where TL-GE lies outside the band (report only).*
 
 **The criterion was changed after the results were seen.** The original criterion was band coverage of at least 95%, and 10 of 11 segments failed it. The model itself was not changed.
 
@@ -255,6 +273,10 @@ A large p-value means that an A/E of 1 is consistent with the data. The traffic 
 
 Yearly values are shown and not judged. A through-the-cycle PD is an average over good and bad years, so yearly A/E is expected to move around 1. NB02 is meant to explain this movement with macroeconomic factors.
 
+![Yearly actual over expected ratio for 11 segments](images/05_ae_by_year.png)
+
+*A/E per calendar year. The dashed line marks actual equal to expected. Each panel has its own vertical scale.*
+
 **Limit of the test.** The model is fitted and tested on the same data. An A/E close to 1 over the full period confirms the average level, not the ability to predict future defaults.
 
 #### Rank ordering test
@@ -277,6 +299,10 @@ change = \frac{PD_{window}}{PD_{full}} - 1
 ```
 
 The result uses the largest absolute change. The notebook plots both changes per window, with the green zone and the red limit.
+
+![Relative PD change by snapshot window for 11 segments](images/06_stability.png)
+
+*Change in 12-month and 120-month PD per snapshot window. The grey area is the green zone, and the dashed red lines are the red limit.*
 
 ### 6. Results
 
