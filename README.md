@@ -81,29 +81,29 @@ u(t) = 1 - e^{-\lambda t}, \qquad x(t) = u(t)^{\alpha}, \qquad F(t) = \left[x(t)
 
 **Combining the two parameters.**
 
-1. Because $x(2-x) = 1 - (1-x)^2$, the distribution function can be written as
+**Step 1 — Rewrite the distribution function.** Because $x(2 - x) = 1 - (1 - x)^2$:
 
-   ```math
-   \ln F(t) = \beta \,\ln\left[1 - (1 - x(t))^2\right]
-   ```
+```math
+\ln F(t) = \beta \, \ln\left[1 - \left(1 - x(t)\right)^2\right]
+```
 
-2. Write $L(t) = \ln u(t)$, so that $x(t) = e^{\alpha L(t)}$. For small $\alpha$:
+**Step 2 — Approximate for small $\alpha$.** Write $L(t) = \ln u(t)$, so that $x(t) = e^{\alpha L(t)}$:
 
-   ```math
-   1 - x(t) = 1 - e^{\alpha L(t)} \approx -\alpha L(t)
-   ```
+```math
+1 - x(t) = 1 - e^{\alpha L(t)} \approx -\alpha \, L(t)
+```
 
-3. Use $\ln(1 - z) \approx -z$ for small $z$, with $z = (1 - x)^2 \approx \alpha^2 L(t)^2$:
+**Step 3 — Approximate the logarithm.** Use $\ln(1 - z) \approx -z$ for small $z$, with $z = (1 - x)^2 \approx \alpha^2 L(t)^2$:
 
-   ```math
-   \ln F(t) \approx -\beta\,\alpha^2\,L(t)^2
-   ```
+```math
+\ln F(t) \approx -\beta \, \alpha^2 \, L(t)^2
+```
 
-4. Only the product $\beta\alpha^2$ is left. Hold $c = \beta\alpha^2$ fixed and let $\alpha \to 0$. The error terms are of order $c\,\alpha$ and vanish, which gives the exact limit:
+**Step 4 — Take the limit.** Only the product $\beta \alpha^2$ is left. Hold $c = \beta \alpha^2$ fixed and let $\alpha \to 0$. The error terms are of order $c \, \alpha$ and vanish, which gives the exact limit:
 
-   ```math
-   \boxed{\,F(t) = \exp\left(-c\,\left[\ln(1 - e^{-\lambda t})\right]^2\right), \qquad S(t) = 1 - F(t)\,}
-   ```
+```math
+F(t) = \exp\left(-c \left[\ln\left(1 - e^{-\lambda t}\right)\right]^2\right), \qquad S(t) = 1 - F(t)
+```
 
 **Why this is still a valid survival curve**, for any $c > 0$ and $\lambda > 0$:
 
@@ -280,19 +280,48 @@ The result uses the largest absolute change. The notebook plots both changes per
 
 ### 6. Results
 
-| Segment | 12m ODR | 12m PD | 120m PD | 1 Weighted R² | RMSE | Largest gap | Band coverage | 3 A/E (p-value) | 4 Rank | 5 Stability (largest change) |
-|---|---|---|---|---|---|---|---|---|---|---|
-| `segment_0` | 2.87% | 3.05% | 23.0% | 🟢 99.3% | 0.30% | 1.5% | 71% | 🟢 0.99 (0.66) | Pass | 🔴 38% |
-| `segment_1` | 17.29% | 17.58% | 62.2% | 🟢 98.5% | 1.54% | 6.6% | 42% | 🟢 0.98 (0.28) | Pass | 🟢 18% |
-| `segment_2` | 46.51% | 48.72% | 89.5% | 🟢 95.8% | 4.09% | 12.4% | 39% | 🟢 0.94 (0.07) | Pass | 🟢 5% |
-| `segment_3` | 86.60% | 86.96% | 98.1% | 🟢 99.3% | 0.81% | 2.9% | 79% | 🟢 0.99 (0.71) | Pass | 🟢 2% |
-| `segment_4` | 0.24% | 0.30% | 9.3% | 🟢 99.7% | 0.04% | 0.6% | 85% | 🟢 0.99 (0.95) | Pass | 🔴 45% |
-| `segment_5` | 0.75% | 0.95% | 15.1% | 🟢 99.2% | 0.15% | 1.5% | 74% | 🟢 0.98 (0.71) | Pass | 🟡 22% |
-| `segment_6` | 1.86% | 2.16% | 25.7% | 🟢 99.5% | 0.19% | 2.9% | 82% | 🟢 0.99 (0.93) | Pass | 🔴 40% |
-| `segment_7` | 5.44% | 5.89% | 38.5% | 🟢 99.3% | 0.51% | 2.5% | 76% | 🟢 0.99 (0.69) | Pass | 🟢 17% |
-| `segment_8` | 12.31% | 12.83% | 52.7% | 🟢 99.3% | 0.78% | 5.7% | 76% | 🟢 0.99 (0.71) | Pass | 🟢 13% |
-| `segment_9` | 31.35% | 31.90% | 70.0% | 🟢 99.2% | 1.12% | 5.8% | 74% | 🟢 0.99 (0.58) | Pass | 🟢 7% |
-| `segment_10` | 48.04% | 48.94% | 84.4% | 🟢 99.3% | 1.29% | 3.5% | 98% | 🟢 0.99 (0.73) | Pass | 🟢 4% |
+<div align="center">
+
+<table>
+  <thead>
+    <tr>
+      <th align="center" rowspan="2">Segment</th>
+      <th align="center" colspan="3">PD</th>
+      <th align="center" colspan="4">1. Curve fit</th>
+      <th align="center" colspan="2">3. A/E through the cycle</th>
+      <th align="center" rowspan="2">4. Rank ordering</th>
+      <th align="center" rowspan="2">5. Stability<br>(largest change)</th>
+    </tr>
+    <tr>
+      <th align="center">12m ODR</th>
+      <th align="center">12m PD</th>
+      <th align="center">120m PD</th>
+      <th align="center">Weighted R²</th>
+      <th align="center">RMSE</th>
+      <th align="center">Largest gap</th>
+      <th align="center">Band coverage</th>
+      <th align="center">A/E</th>
+      <th align="center">p-value</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td align="center"><code>segment_0</code></td><td align="center">2.87%</td><td align="center">3.05%</td><td align="center">23.00%</td><td align="center">🟢 99.34%</td><td align="center">0.30%</td><td align="center">1.47% at k = 69</td><td align="center">71.23%</td><td align="center">0.9918</td><td align="center">🟢 0.6640</td><td align="center">Pass</td><td align="center">🔴 38.09%</td></tr>
+    <tr><td align="center"><code>segment_1</code></td><td align="center">17.29%</td><td align="center">17.58%</td><td align="center">62.20%</td><td align="center">🟢 98.52%</td><td align="center">1.54%</td><td align="center">6.63% at k = 72</td><td align="center">41.67%</td><td align="center">0.9757</td><td align="center">🟢 0.2820</td><td align="center">Pass</td><td align="center">🟢 17.87%</td></tr>
+    <tr><td align="center"><code>segment_2</code></td><td align="center">46.51%</td><td align="center">48.72%</td><td align="center">89.51%</td><td align="center">🟢 95.77%</td><td align="center">4.09%</td><td align="center">12.40% at k = 1</td><td align="center">39.13%</td><td align="center">0.9450</td><td align="center">🟢 0.0660</td><td align="center">Pass</td><td align="center">🟢 4.94%</td></tr>
+    <tr><td align="center"><code>segment_3</code></td><td align="center">86.60%</td><td align="center">86.96%</td><td align="center">98.14%</td><td align="center">🟢 99.34%</td><td align="center">0.81%</td><td align="center">2.95% at k = 66</td><td align="center">78.79%</td><td align="center">0.9897</td><td align="center">🟢 0.7140</td><td align="center">Pass</td><td align="center">🟢 1.71%</td></tr>
+    <tr><td align="center"><code>segment_4</code></td><td align="center">0.24%</td><td align="center">0.30%</td><td align="center">9.26%</td><td align="center">🟢 99.67%</td><td align="center">0.04%</td><td align="center">0.56% at k = 63</td><td align="center">84.85%</td><td align="center">0.9940</td><td align="center">🟢 0.9460</td><td align="center">Pass</td><td align="center">🔴 45.08%</td></tr>
+    <tr><td align="center"><code>segment_5</code></td><td align="center">0.75%</td><td align="center">0.95%</td><td align="center">15.12%</td><td align="center">🟢 99.24%</td><td align="center">0.15%</td><td align="center">1.45% at k = 63</td><td align="center">74.24%</td><td align="center">0.9825</td><td align="center">🟢 0.7060</td><td align="center">Pass</td><td align="center">🟡 21.54%</td></tr>
+    <tr><td align="center"><code>segment_6</code></td><td align="center">1.86%</td><td align="center">2.16%</td><td align="center">25.73%</td><td align="center">🟢 99.53%</td><td align="center">0.19%</td><td align="center">2.94% at k = 63</td><td align="center">81.82%</td><td align="center">0.9942</td><td align="center">🟢 0.9300</td><td align="center">Pass</td><td align="center">🔴 39.66%</td></tr>
+    <tr><td align="center"><code>segment_7</code></td><td align="center">5.44%</td><td align="center">5.89%</td><td align="center">38.47%</td><td align="center">🟢 99.26%</td><td align="center">0.51%</td><td align="center">2.51% at k = 59</td><td align="center">75.76%</td><td align="center">0.9857</td><td align="center">🟢 0.6860</td><td align="center">Pass</td><td align="center">🟢 17.39%</td></tr>
+    <tr><td align="center"><code>segment_8</code></td><td align="center">12.31%</td><td align="center">12.83%</td><td align="center">52.71%</td><td align="center">🟢 99.25%</td><td align="center">0.78%</td><td align="center">5.72% at k = 66</td><td align="center">75.76%</td><td align="center">0.9894</td><td align="center">🟢 0.7120</td><td align="center">Pass</td><td align="center">🟢 12.93%</td></tr>
+    <tr><td align="center"><code>segment_9</code></td><td align="center">31.35%</td><td align="center">31.90%</td><td align="center">70.03%</td><td align="center">🟢 99.23%</td><td align="center">1.12%</td><td align="center">5.79% at k = 65</td><td align="center">73.85%</td><td align="center">0.9853</td><td align="center">🟢 0.5760</td><td align="center">Pass</td><td align="center">🟢 7.17%</td></tr>
+    <tr><td align="center"><code>segment_10</code></td><td align="center">48.04%</td><td align="center">48.94%</td><td align="center">84.38%</td><td align="center">🟢 99.31%</td><td align="center">1.29%</td><td align="center">3.48% at k = 64</td><td align="center">98.44%</td><td align="center">0.9868</td><td align="center">🟢 0.7300</td><td align="center">Pass</td><td align="center">🟢 4.43%</td></tr>
+  </tbody>
+</table>
+
+</div>
+
+> Note: Test 2 (12-month check) is report-only and is covered by the 12m ODR and 12m PD columns. On a narrow screen, scroll the table sideways.
 
 **Known limitations**
 
