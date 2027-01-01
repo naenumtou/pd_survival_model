@@ -1,18 +1,94 @@
-# pd_survival_model
+# IFRS 9 PD Models Framework via Survival Approach
 
-Survival-based PD model for IFRS 9 / TFRS 9.
+![Python](https://img.shields.io/badge/Python-3.12%2B-blue?logo=python&style=for-the-badge)
+![Pandas](https://img.shields.io/badge/pandas-Data%20Analysis-purple?logo=pandas&style=for-the-badge)
+![NumPy](https://img.shields.io/badge/NumPy-Numerical-green?logo=numpy&style=for-the-badge)
+![SciPy](https://img.shields.io/badge/SciPy-Scientific%20Computing-blue?logo=scipy&style=for-the-badge)
+![lifelines](https://img.shields.io/badge/lifelines-Survival%20Analysis-red?style=for-the-badge)
+![DuckDB](https://img.shields.io/badge/DuckDB-Data%20Access-yellow?logo=duckdb&style=for-the-badge)
+![Matplotlib](https://img.shields.io/badge/Matplotlib-Visualization-blueviolet?style=for-the-badge)
+![MIT](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)
 
-## NB01 - TTC baseline
+This repository implements a **survival-based Probability of Default (PD)** model aligned with IFRS 9 / TFRS 9 Expected Credit Loss (ECL) requirements. The model estimates a **monthly lifetime PD term structure** for each risk segment from the time between an observation date and the first default. Accounts that close early or are still performing at the end of the data are used for as long as they are observed.
 
-![Overview of NB01: data, segments, Kaplan-Meier, TL-GE, PD term structure and backtests](images/ttc_base_overview.jpg)
+<p align="center">
+<img alt="Overview of the TTC baseline: data, segments, Kaplan-Meier, TL-GE, PD term structure and backtests" src="images/ttc_base_overview.jpg" />
+</p>
 
-`notebooks/01_ttc_baseline.ipynb` builds a through-the-cycle monthly base PD term structure over 120 months for each segment. It is the baseline for the forward-looking model in NB02.
+## Overview
+This project implements a **survival PD model** designed to support IFRS 9 ECL calculation. The time origin is the snapshot (observation) date, and `k` is the number of months after it. Default is 90+ DPD. Closure and prepayment are treated as censoring, because prepayment is handled in EAD.
 
-**Input:** `processed/cohort_train` in R2, one row per account and snapshot, read with `src/data_io.py`.
+The implementation emphasizes:
+- Explicit formulas and published backtests, for auditability and model governance
+- One curve per segment, so that segments can differ in the timing of default as well as its level
+- A smooth curve that extends the observed data to 120 months
 
-**Method:** landmark setup → segmentation → Kaplan-Meier → TL-GE smoothing → PD term structure → backtests. The time origin is the snapshot date, and `k` is the number of months after it. Default is 90+ DPD. Closure and prepayment are treated as censoring, because prepayment is handled in EAD.
+The resulting PD term structures are intended for Stage 1 (12-month PD) and Stage 2 (lifetime PD). The current version is a through-the-cycle (TTC) baseline without forward-looking information.
 
-**Exports (`data/processed/`)**
+<div align="center">
+
+| Section | Notebook | Status |
+|---|---|:---:|
+| 0. Model Segmentation | `01_ttc_baseline` | Done |
+| 1. TTC Baseline Model | `01_ttc_baseline` | Done |
+| 2. Forward-looking Model | | Not started |
+| 3. Lifetime Model | | Not started |
+
+</div>
+
+## Project Structure
+```
+pd_survival_model/
+├── .devcontainer/
+│   └── devcontainer.json                         #Codespaces / Dev Container setup
+├── notebooks/
+│   └── 01_ttc_baseline.ipynb
+├── src/
+│   ├── __init__.py
+│   ├── data_io.py                                #R2 connection, load_data() and save_data()
+│   ├── config.py                                 #Constants and thresholds
+│   ├── segmentation.py                           #Segment rules, merge and merge analysis
+│   ├── survival_data.py                          #Data checks and risk table
+│   ├── km.py                                     #Weighted Kaplan-Meier
+│   ├── tlge.py                                   #TL-GE survival function and fit
+│   ├── pd_term.py                                #PD term structure
+│   ├── backtest.py                               #Backtests
+│   └── plot_function.py
+├── data/
+│   └── processed/
+│       ├── h0_by_segment.parquet
+│       ├── pd_term_structure.parquet
+│       ├── tlge_params.csv
+│       ├── ae_by_year_ttc.parquet
+│       └── backtest_summary.csv
+├── images/                                       #Overview and figures exported from notebooks
+│   ├── ttc_base_overview.jpg
+│   ├── 01_km_vs_tlge.png
+│   ├── 02_h0_by_segment.png
+│   ├── 03_cum_pd_by_segment.png
+│   ├── 04_curve_fit_band.png
+│   ├── 05_ae_by_year.png
+│   └── 06_stability.png
+├── CLAUDE.md                                     #Data storage guidelines
+├── spec_nb01.md                                  #Build specification of 01_ttc_baseline
+├── requirements.txt
+└── README.md
+```
+
+## Data Storage
+Row-level datasets are not stored in this repository. They are kept in the Cloudflare R2 bucket `ds-data` and read only through `src/data_io.py` (`get_connection()` and `load_data()`). Credentials are provided as Codespaces secrets (`R2_ACCOUNT_ID`, `R2_KEY_ID`, `R2_SECRET`).
+
+<div align="center">
+
+| R2 dataset | Description | Written by | Read by |
+|---|---|:---:|:---:|
+| `processed/cohort_train` | Development sample, one row per account and snapshot, with 12-month and lifetime default flags | `01_data_preparation` in [pd_cohort_model](https://github.com/naenumtou/pd_cohort_model) | `01_ttc_baseline` |
+
+</div>
+
+Small aggregated outputs are saved under `data/processed/` and tracked by git. This project writes nothing to R2.
+
+<div align="center">
 
 | File | Content |
 |---|---|
@@ -22,8 +98,10 @@ Survival-based PD model for IFRS 9 / TFRS 9.
 | `ae_by_year_ttc.parquet` | Actual, expected and A/E per segment and year |
 | `backtest_summary.csv` | One row per segment per test |
 
-### 1. Segments
+</div>
 
+## Project Details
+### 0. Model Segmentation
 The rules in `segment_assign()` give 12 original segments. Two of them are merged and the rest are renumbered by `SEGMENT_MAP` in `src/config.py`.
 
 | Final segment | Original segment | Rule |
@@ -61,8 +139,8 @@ The rules in `segment_assign()` give 12 original segments. Two of them are merge
 - After the merge, the 120-month PD is 9.26%, below the 15.12% of B3, and the rank order holds.
 - **Cost of the merge:** B1 and B2 share one PD, so B1 is overestimated at 12 months (0.30% against an ODR of 0.09%).
 
-### 2. Kaplan-Meier
-
+### 1. TTC Baseline Model
+#### 1.1 Kaplan-Meier
 For each segment, with $n(k)$ rows at risk and $d(k)$ defaults in month $k$:
 
 ```math
@@ -71,8 +149,7 @@ S_{KM}(k) = \prod_{j=1}^{k}\left(1 - \frac{d(j)}{n(j)}\right)
 
 The curve uses every observed month, but it is uneven and stops at the last observed month (64 to 73, depending on the segment). TL-GE smooths it and extends it to 120 months.
 
-### 3. TL-GE with one shape parameter
-
+#### 1.2 TL-GE Fitting
 **The original form has three parameters:** $\alpha$, $\beta$ and $\lambda$.
 
 ```math
@@ -141,12 +218,27 @@ F(t) = \exp\left(-c \left[\ln\left(1 - e^{-\lambda t}\right)\right]^2\right), \q
 \min_{c,\,\lambda}\ \frac{\sum_k n(k)\,\left(S_{TLGE}(k) - S_{KM}(k)\right)^2}{\sum_k n(k)}
 ```
 
-![Kaplan-Meier and TL-GE survival curves for 11 segments](images/01_km_vs_tlge.png)
+<p align="center">
+<img alt="Kaplan-Meier and TL-GE survival curves for 11 segments" src="images/01_km_vs_tlge.png" />
+<br><em>Kaplan-Meier (blue) and the fitted TL-GE curve (orange). The dotted line marks the last observed month; TL-GE is extrapolated beyond it. Each panel has its own vertical scale.</em>
+</p>
 
-*Kaplan-Meier (blue) and the fitted TL-GE curve (orange). The dotted line marks the last observed month; TL-GE is extrapolated beyond it. Each panel has its own vertical scale.*
+```
+[TL-GE parameters]
+segment_0:   c: 0.0815     lam: 0.000120
+segment_1:   c: 0.0773     lam: 0.000730
+segment_2:   c: 0.0558     lam: 0.002336
+segment_3:   c: 0.0121     lam: 0.002815
+segment_4:   c: 0.1426     lam: 0.000141
+segment_5:   c: 0.1163     lam: 0.000149
+segment_6:   c: 0.1202     lam: 0.000295
+segment_7:   c: 0.0955     lam: 0.000360
+segment_8:   c: 0.0773     lam: 0.000482
+segment_9:   c: 0.0430     lam: 0.000482
+segment_10:  c: 0.0372     lam: 0.001047
+```
 
-### 4. From survival to PD
-
+#### 1.3 PD Term Structure
 Everything is derived from $S(k)$, the probability of no default up to month $k$, with $S(0) = 1$.
 
 **Cumulative PD:** the probability of default at any time from month 1 to month $k$. Default and survival are the only two outcomes, so
@@ -195,16 +287,17 @@ For a longer period, the same rules apply. With $S(12) = 0.941093$ and $S(24) = 
 
 Use `marginal_pd` to weight the loss of each month in ECL. Use `h0` as the baseline for NB02, where the macroeconomic factors scale the conditional PD. Do not add up `h0` to obtain a cumulative PD.
 
-![Conditional marginal PD by month for 11 segments](images/02_h0_by_segment.png)
+<p align="center">
+<img alt="Conditional marginal PD by month for 11 segments" src="images/02_h0_by_segment.png" />
+<br><em>Conditional marginal PD <code>h0(k)</code> on a log scale: new accounts on the left, seasoned accounts on the right.</em>
+</p>
 
-*Conditional marginal PD `h0(k)` on a log scale: new accounts on the left, seasoned accounts on the right.*
+<p align="center">
+<img alt="Cumulative PD by month for 11 segments" src="images/03_cum_pd_by_segment.png" />
+<br><em>Cumulative PD. Riskier segments have darker lines, and the lines do not cross within a group.</em>
+</p>
 
-![Cumulative PD by month for 11 segments](images/03_cum_pd_by_segment.png)
-
-*Cumulative PD. Riskier segments have darker lines, and the lines do not cross within a group.*
-
-### 5. Backtests
-
+#### 1.4 Model Back-testing
 | # | Test | Green | Amber | Red |
 |---|---|---|---|---|
 | 1 | Curve fit: weighted R² against Kaplan-Meier | >= 95% | 90-95% | < 90% |
@@ -215,7 +308,7 @@ Use `marginal_pd` to weight the loss of each month in ECL. Use `h0` as the basel
 
 **Bootstrap (test 3, and the band reported in test 1).** One account appears in many snapshots, so rows are not independent. The bootstrap draws accounts with replacement 1,000 times and takes every row of each drawn account.
 
-#### Curve fit test (weighted R²)
+##### Curve fit test (weighted R²)
 
 The test measures how closely TL-GE follows Kaplan-Meier on the survival scale. Each month is weighted by its rows at risk $n(k)$, as in the fit:
 
@@ -227,16 +320,17 @@ An R² of 100% means that the two curves are identical. An R² of 0% means that 
 
 The notebook also reports three measures that are not judged: the weighted RMSE, the largest gap, and the share of months inside the 95% bootstrap band of Kaplan-Meier (band coverage).
 
-![TL-GE curve against the 95% bootstrap band of Kaplan-Meier](images/04_curve_fit_band.png)
-
-*The 95% bootstrap band of Kaplan-Meier. Red crosses mark the months where TL-GE lies outside the band (report only).*
+<p align="center">
+<img alt="TL-GE curve against the 95% bootstrap band of Kaplan-Meier" src="images/04_curve_fit_band.png" />
+<br><em>The 95% bootstrap band of Kaplan-Meier. Red crosses mark the months where TL-GE lies outside the band (report only).</em>
+</p>
 
 **The criterion was changed after the results were seen.** The original criterion was band coverage of at least 95%, and 10 of 11 segments failed it. The model itself was not changed.
 
 - **Reason for the change:** the sample has more than 590,000 rows, so the band is very narrow and small gaps fall outside it. For example, `segment_5` fails on coverage with an RMSE of 0.15 percentage points. R² measures the size of the error, not its statistical significance.
 - **Weakness of R²:** it is a more lenient test. Smooth decreasing curves tend to give a high R², and `segment_2` passes with a gap of 12.4 points at month 1. Read R² together with the largest gap and the coverage.
 
-#### A/E test (actual over expected)
+##### A/E test (actual over expected)
 
 The test asks whether the model predicts the right **number** of defaults.
 
@@ -273,13 +367,14 @@ A large p-value means that an A/E of 1 is consistent with the data. The traffic 
 
 Yearly values are shown and not judged. A through-the-cycle PD is an average over good and bad years, so yearly A/E is expected to move around 1. NB02 is meant to explain this movement with macroeconomic factors.
 
-![Yearly actual over expected ratio for 11 segments](images/05_ae_by_year.png)
-
-*A/E per calendar year. The dashed line marks actual equal to expected. Each panel has its own vertical scale.*
+<p align="center">
+<img alt="Yearly actual over expected ratio for 11 segments" src="images/05_ae_by_year.png" />
+<br><em>A/E per calendar year. The dashed line marks actual equal to expected. Each panel has its own vertical scale.</em>
+</p>
 
 **Limit of the test.** The model is fitted and tested on the same data. An A/E close to 1 over the full period confirms the average level, not the ability to predict future defaults.
 
-#### Rank ordering test
+##### Rank ordering test
 
 The test works at **segment level**, on `cum_pd(k)` at **every month from 1 to 120**. Each segment is compared with the one before it, and its cumulative PD must be strictly higher. One failing month is enough to fail the segment.
 
@@ -290,7 +385,7 @@ Segments are compared within two groups, because the groups are ordered by diffe
 
 The test does not compare the two groups with each other, and it does not measure ranking between individual accounts (such as AUC or Gini).
 
-#### Parameter stability test
+##### Parameter stability test
 
 The model is refitted on rolling snapshot windows of 3 years, moving by 1 year: 2014-01 to 2016-12, 2015-01 to 2017-12, 2016-01 to 2018-12, and 2017-01 to 2019-02. The last window is shorter, so that every snapshot is used. The 12-month and the 120-month PD of each window are compared with the full-sample model:
 
@@ -300,12 +395,12 @@ change = \frac{PD_{window}}{PD_{full}} - 1
 
 The result uses the largest absolute change. The notebook plots both changes per window, with the green zone and the red limit.
 
-![Relative PD change by snapshot window for 11 segments](images/06_stability.png)
+<p align="center">
+<img alt="Relative PD change by snapshot window for 11 segments" src="images/06_stability.png" />
+<br><em>Change in 12-month and 120-month PD per snapshot window. The grey area is the green zone, and the dashed red lines are the red limit.</em>
+</p>
 
-*Change in 12-month and 120-month PD per snapshot window. The grey area is the green zone, and the dashed red lines are the red limit.*
-
-### 6. Results
-
+#### 1.5 Results and Limitations
 <div align="center">
 
 <table>
@@ -356,6 +451,11 @@ The result uses the largest absolute change. The notebook plots both changes per
 - **Stability is red for three segments** because their 12-month PD varies between snapshot windows. The change in the 120-month PD stays below 20% for every segment.
 - **Long-term PD relies on extrapolation.** About half of the 120-month PD of `segment_4`, and 40-45% for `segment_5` and `segment_6`, falls after the last observed month.
 
-## License
+### 2. Forward-looking Model
+> Note: Not developed yet.
 
+### 3. Lifetime Model
+> Note: Not developed yet.
+
+## License
 MIT · Built for learning purposes

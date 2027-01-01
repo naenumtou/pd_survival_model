@@ -186,7 +186,7 @@ F(t) = exp(-c * ln(1 - exp(-lam * t)) ** 2)
 S(t) = 1 - F(t)
 ```
 
-The derivation and its limits are in `README.md`, Section 3.
+The derivation and its limits are in `README.md`, Section 1.2.
 
 Fit:
 
