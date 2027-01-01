@@ -1,0 +1,56 @@
+test,segment,metric,value,result,detail
+1 Curve fit,segment_0,weighted_r2,0.9934462926764946,🟢,"RMSE 0.0030, max gap 0.0147 at k = 69, band coverage 0.7123"
+1 Curve fit,segment_1,weighted_r2,0.9851947452154646,🟢,"RMSE 0.0154, max gap 0.0663 at k = 72, band coverage 0.4167"
+1 Curve fit,segment_2,weighted_r2,0.9577470795713634,🟢,"RMSE 0.0409, max gap 0.1240 at k = 1, band coverage 0.3913"
+1 Curve fit,segment_3,weighted_r2,0.9933802262195371,🟢,"RMSE 0.0081, max gap 0.0295 at k = 66, band coverage 0.7879"
+1 Curve fit,segment_4,weighted_r2,0.9967063513286949,🟢,"RMSE 0.0004, max gap 0.0056 at k = 63, band coverage 0.8485"
+1 Curve fit,segment_5,weighted_r2,0.992415619847905,🟢,"RMSE 0.0015, max gap 0.0145 at k = 63, band coverage 0.7424"
+1 Curve fit,segment_6,weighted_r2,0.9953162126641294,🟢,"RMSE 0.0019, max gap 0.0294 at k = 63, band coverage 0.8182"
+1 Curve fit,segment_7,weighted_r2,0.9926015259965274,🟢,"RMSE 0.0051, max gap 0.0251 at k = 59, band coverage 0.7576"
+1 Curve fit,segment_8,weighted_r2,0.9925436321169707,🟢,"RMSE 0.0078, max gap 0.0572 at k = 66, band coverage 0.7576"
+1 Curve fit,segment_9,weighted_r2,0.9923307991370257,🟢,"RMSE 0.0112, max gap 0.0579 at k = 65, band coverage 0.7385"
+1 Curve fit,segment_10,weighted_r2,0.9931137763615683,🟢,"RMSE 0.0129, max gap 0.0348 at k = 64, band coverage 0.9844"
+2 12-month check,segment_0,tlge_minus_odr,0.0017969268914410398,Report only,"ODR 0.0287, KM 0.0294, TL-GE 0.0305"
+2 12-month check,segment_1,tlge_minus_odr,0.0029197128593919097,Report only,"ODR 0.1729, KM 0.1816, TL-GE 0.1758"
+2 12-month check,segment_2,tlge_minus_odr,0.022126834692033026,Report only,"ODR 0.4651, KM 0.5164, TL-GE 0.4872"
+2 12-month check,segment_3,tlge_minus_odr,0.003559534333197001,Report only,"ODR 0.8660, KM 0.8760, TL-GE 0.8696"
+2 12-month check,segment_4,tlge_minus_odr,0.0006377658887320435,Report only,"ODR 0.0024, KM 0.0027, TL-GE 0.0030"
+2 12-month check,segment_5,tlge_minus_odr,0.0020569899536719153,Report only,"ODR 0.0075, KM 0.0079, TL-GE 0.0095"
+2 12-month check,segment_6,tlge_minus_odr,0.0030607242415390777,Report only,"ODR 0.0186, KM 0.0205, TL-GE 0.0216"
+2 12-month check,segment_7,tlge_minus_odr,0.004509481655283476,Report only,"ODR 0.0544, KM 0.0578, TL-GE 0.0589"
+2 12-month check,segment_8,tlge_minus_odr,0.005122770929315373,Report only,"ODR 0.1231, KM 0.1328, TL-GE 0.1283"
+2 12-month check,segment_9,tlge_minus_odr,0.0055109707994591695,Report only,"ODR 0.3135, KM 0.3304, TL-GE 0.3190"
+2 12-month check,segment_10,tlge_minus_odr,0.008948206925061764,Report only,"ODR 0.4804, KM 0.4957, TL-GE 0.4894"
+3 A/E through the cycle,segment_0,p_value,0.664,🟢,A/E 0.9918
+3 A/E through the cycle,segment_1,p_value,0.282,🟢,A/E 0.9757
+3 A/E through the cycle,segment_2,p_value,0.066,🟢,A/E 0.9450
+3 A/E through the cycle,segment_3,p_value,0.714,🟢,A/E 0.9897
+3 A/E through the cycle,segment_4,p_value,0.946,🟢,A/E 0.9940
+3 A/E through the cycle,segment_5,p_value,0.706,🟢,A/E 0.9825
+3 A/E through the cycle,segment_6,p_value,0.93,🟢,A/E 0.9942
+3 A/E through the cycle,segment_7,p_value,0.686,🟢,A/E 0.9857
+3 A/E through the cycle,segment_8,p_value,0.712,🟢,A/E 0.9894
+3 A/E through the cycle,segment_9,p_value,0.576,🟢,A/E 0.9853
+3 A/E through the cycle,segment_10,p_value,0.73,🟢,A/E 0.9868
+4 Rank ordering,segment_0,n_fail,0.0,Pass,
+4 Rank ordering,segment_1,n_fail,0.0,Pass,
+4 Rank ordering,segment_2,n_fail,0.0,Pass,
+4 Rank ordering,segment_3,n_fail,0.0,Pass,
+4 Rank ordering,segment_4,n_fail,0.0,Pass,
+4 Rank ordering,segment_5,n_fail,0.0,Pass,
+4 Rank ordering,segment_6,n_fail,0.0,Pass,
+4 Rank ordering,segment_7,n_fail,0.0,Pass,
+4 Rank ordering,segment_8,n_fail,0.0,Pass,
+4 Rank ordering,segment_9,n_fail,0.0,Pass,
+4 Rank ordering,segment_10,n_fail,0.0,Pass,
+5 Parameter stability,segment_0,max_change,0.38086379412905913,🔴,"12m 0.3809, lifetime 0.1832"
+5 Parameter stability,segment_1,max_change,0.17871758152719652,🟢,"12m 0.1787, lifetime 0.0813"
+5 Parameter stability,segment_2,max_change,0.04941371300817954,🟢,"12m 0.0494, lifetime 0.0356"
+5 Parameter stability,segment_3,max_change,0.017052061760437942,🟢,"12m 0.0171, lifetime 0.0040"
+5 Parameter stability,segment_4,max_change,0.4507735424567072,🔴,"12m 0.4508, lifetime 0.0945"
+5 Parameter stability,segment_5,max_change,0.21535377309789927,🟡,"12m 0.2154, lifetime 0.1558"
+5 Parameter stability,segment_6,max_change,0.3966042597364945,🔴,"12m 0.3966, lifetime 0.0469"
+5 Parameter stability,segment_7,max_change,0.1739463790705541,🟢,"12m 0.1739, lifetime 0.0598"
+5 Parameter stability,segment_8,max_change,0.12931449392071626,🟢,"12m 0.1293, lifetime 0.0454"
+5 Parameter stability,segment_9,max_change,0.07170528575597557,🟢,"12m 0.0717, lifetime 0.0475"
+5 Parameter stability,segment_10,max_change,0.04432840008640493,🟢,"12m 0.0443, lifetime 0.0282"
