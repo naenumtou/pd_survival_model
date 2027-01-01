@@ -11,10 +11,6 @@
 
 This repository implements a **survival-based Probability of Default (PD)** model aligned with IFRS 9 / TFRS 9 Expected Credit Loss (ECL) requirements. The model estimates a **monthly lifetime PD term structure** for each risk segment from the time between an observation date and the first default. Accounts that close early or are still performing at the end of the data are used for as long as they are observed.
 
-<p align="center">
-<img alt="Overview of the TTC baseline: data, segments, Kaplan-Meier, TL-GE, PD term structure and backtests" src="images/ttc_base_overview.jpg" />
-</p>
-
 ## Overview
 This project implements a **survival PD model** designed to support IFRS 9 ECL calculation. The time origin is the snapshot (observation) date, and `k` is the number of months after it. Default is 90+ DPD. Closure and prepayment are treated as censoring, because prepayment is handled in EAD.
 
@@ -140,6 +136,10 @@ The rules in `segment_assign()` give 12 original segments. Two of them are merge
 - **Cost of the merge:** B1 and B2 share one PD, so B1 is overestimated at 12 months (0.30% against an ODR of 0.09%).
 
 ### 1. TTC Baseline Model
+<p align="center">
+<img alt="Overview of the TTC baseline: data, segments, Kaplan-Meier, TL-GE, PD term structure and backtests" src="images/ttc_base_overview.jpg" />
+</p>
+
 #### 1.1 Kaplan-Meier
 For each segment, with $n(k)$ rows at risk and $d(k)$ defaults in month $k$:
 
