@@ -42,3 +42,32 @@ STABILITY_WINDOW_YEARS = 3
 STABILITY_STEP_YEARS = 1
 STABILITY_GREEN = 0.20
 STABILITY_AMBER = 0.30
+
+# Macroeconomic variables (MEV)
+MEV_PATH = "../data/raw/mev_data.csv"
+MEV_TYPE = {
+    "GDP": "Flow", "FDI": "Flow", "HHD": "Flow", "COPD": "Flow",
+    "GOVD": "Flow", "GOVE": "Flow", "IMP": "Flow", "EXP": "Flow",
+    "PIR": "Rate", "MLR": "Rate", "WAGE": "Price", "UNEM": "Rate",
+    "NEER": "Index", "REER": "Index", "CCI": "Index", "PII": "Index",
+    "BSI": "Index", "TOUR": "Flow", "BROLP": "Price", "INDPRO": "Index",
+    "CAPU": "Index", "BROMO": "Flow", "FRES": "Flow", "LAB": "Index"
+}
+MEV_SIGN = { #1: PD rises with the MEV, -1: PD falls, 0: either
+    "GDP": -1, "FDI": -1, "HHD": 1, "COPD": -1,
+    "GOVD": 1, "GOVE": 0, "IMP": -1, "EXP": -1,
+    "PIR": 0, "MLR": 1, "WAGE": -1, "UNEM": 1,
+    "NEER": 1, "REER": 1, "CCI": -1, "PII": -1,
+    "BSI": -1, "TOUR": -1, "BROLP": 1, "INDPRO": -1,
+    "CAPU": -1, "BROMO": -1, "FRES": -1, "LAB": -1
+}
+
+# Feature selection
+HAC_LAGS = 6
+FS_ALPHA = 0.05
+CLUSTER_CORR = 0.70
+N_PER_CLUSTER = 2
+MAX_MEV = 3
+MAX_VIF = 5
+OOT_TRAIN_MONTHS = 36
+OOT_TEST_MONTHS = 12

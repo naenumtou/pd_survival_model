@@ -329,3 +329,45 @@ def plot_stability(
         x_label = "Snapshot window",
         y_label = "Change vs full sample"
     )
+
+
+def plot_mev_fit(
+    monthly: pd.DataFrame,
+    x: pd.DataFrame,
+    models: pd.DataFrame
+) -> Figure:
+
+    """
+    Plot monthly A/E against the multiplier fitted by each MEV model.
+
+    Description:
+        The fitted multiplier is exp(intercept + x * coef) from the fit on all
+        modelling months, so the plot is in-sample.
+
+    Args:
+        monthly (pd.DataFrame)  : monthly_default() output.
+        x (pd.DataFrame)        : Standardised MEVs.
+        models (pd.DataFrame)   : Rows of oot_selection() output to plot.
+
+    Returns:
+        Figure: One panel per model.
+    """
+
+    fig, axes = plt.subplots(len(models), 1, figsize = (14, 3.2 * len(models)), sharex = True, squeeze = False)
+    for ax, model in zip(axes.flat, models.itertuples()):
+        fitted = np.exp(model.intercept + x[list(model.members)].to_numpy() @ np.array(model.coef))
+        ax.axhline(1, color = COLOR_TEXT, linewidth = 1, linestyle = "--", label = "TTC baseline")
+        ax.plot(monthly.index, monthly["ae"], color = COLOR_KM, linewidth = 1.5, marker = "o", markersize = 4, label = "Actual / expected")
+        ax.plot(monthly.index, fitted, color = COLOR_FIT, linewidth = 2, label = "Fitted multiplier")
+        ax.set_title(" + ".join(model.members), fontsize = 11, loc = "left")
+        ax.set_ylabel("Multiplier", color = COLOR_TEXT)
+        ax.grid(color = COLOR_GRID, linewidth = 0.8)
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.tick_params(colors = COLOR_TEXT, labelsize = 9)
+
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc = "upper center", ncol = 3, frameon = False)
+    fig.tight_layout(rect = (0, 0, 1, 0.96))
+    plt.close(fig) #Returned figure is displayed once by the notebook
+
+    return fig
