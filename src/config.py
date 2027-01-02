@@ -83,7 +83,7 @@ COX_THRESHOLD = {
 
 # Final forward-looking model
 FWL_MODEL_PATH = "../model/fwl_model.pkl"
-SELECTED_MODEL = "MODEL_256" #FDI_C_LAG6M + EXP_LAG6M, chosen by the model owner
+SELECTED_MODEL = "MODEL_261" #FDI_C_LAG6M + LAB_LAG3M, chosen by the model owner
 
 # Out-of-time test, not part of the notebook
 OOT_TRAIN_MONTHS = 36

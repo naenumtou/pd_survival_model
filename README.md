@@ -632,44 +632,46 @@ The p-values of the proportional hazards and linearity tests come from a wild bo
 
 </div>
 
-`Passed` counts each test on its own. `Remaining` counts the combinations that also pass every test above it. The 27 remaining combinations are the candidate models. `MODEL_256` has the highest explained share (33.37%) and is selected:
+`Passed` counts each test on its own. `Remaining` counts the combinations that also pass every test above it. The 27 remaining combinations are the candidate models. `MODEL_261` is selected, with an explained share of 28.58%:
 
 <div align="center">
 
 | Variable | Coefficient | HAC p-value | VIF |
 |:---:|:---:|:---:|:---:|
-| Intercept | 0.0117 | 0.5624 | |
-| `FDI_C_LAG6M` | -0.0943 | 0.0000 | 1.1428 |
-| `EXP_LAG6M` | -0.0776 | 0.0002 | 1.1428 |
+| Intercept | 0.0033 | 0.8829 | |
+| `FDI_C_LAG6M` | -0.0978 | 0.0000 | 1.2241 |
+| `LAB_LAG3M` | -0.0534 | 0.0178 | 1.2241 |
 
 </div>
 
-The coefficients belong to standardised MEV(s). All candidate models are exported to `model/fwl_model.pkl` with the mean and standard deviation of each MEV, as input of the lifetime model.
+> Note: `MODEL_256` (`FDI_C_LAG6M` and `EXP_LAG6M`) has the highest explained share (33.37%) and was selected first. It was replaced because its export value keeps growing: in 2025-05 it is 5.4 standard deviations above its modelling mean, against at most 2.3 in the modelling months. In the latest 12 months, both MEV(s) of `MODEL_261` stay inside the range of the modelling months.
+
+The coefficients belong to MEV(s) standardised with the mean and standard deviation of the 70 modelling months. The same values are used for later months. All candidate models are exported to `model/fwl_model.pkl` with these means and standard deviations, as input of the lifetime model.
 
 #### 2.6 Model Back-testing
-The model back-testing compares the actual with the predicted monthly default rate of `MODEL_256`, on the same months as the fit.
+The model back-testing compares the actual with the predicted monthly default rate of `MODEL_261`, on the same months as the fit.
 
 <p align="center">
-<img width="990" height="593" alt="Actual against predicted monthly default rate of MODEL_256" src="images/10_fwl_backtest.png" />
+<img width="990" height="593" alt="Actual against predicted monthly default rate of MODEL_261" src="images/10_fwl_backtest.png" />
 </p>
 
 Actual over expected defaults per year, before and after the MEV(s):
 
 <div align="center">
 
-| Year | TTC | `MODEL_256` |
+| Year | TTC | `MODEL_261` |
 |:---:|:---:|:---:|
-| 2014 (From May) | 1.2533 | 1.1564 |
-| 2015 | 1.1175 | 1.0123 |
-| 2016 | 1.2003 | 1.0184 |
-| 2017 | 1.0482 | 1.0490 |
-| 2018 | 0.8160 | 0.9765 |
-| 2019 | 0.8713 | 0.9192 |
-| 2020 (To February) | 1.0886 | 1.2075 |
+| 2014 (From May) | 1.2533 | 1.1763 |
+| 2015 | 1.1175 | 1.0648 |
+| 2016 | 1.2003 | 1.0105 |
+| 2017 | 1.0482 | 1.0538 |
+| 2018 | 0.8160 | 0.9668 |
+| 2019 | 0.8713 | 0.9073 |
+| 2020 (To February) | 1.0886 | 1.1729 |
 
 </div>
 
-> Note: An out-of-time test was planned as a criterion and dropped after the results were seen. Fitted on the first 36, 48 and 60 months, `MODEL_256` predicts the following months about as well as TTC in two windows and better in one.
+> Note: An out-of-time test was planned as a criterion and dropped after the results were seen. Fitted on the first 36, 48 and 60 months, `MODEL_261` predicts the following months worse than TTC in the first window and better in the other two.
 
 ### 3. Lifetime Model
 > Note: Not developed yet.

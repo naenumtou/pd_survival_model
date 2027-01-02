@@ -1,6 +1,6 @@
 # Build Spec — NB02 Forward-looking Model (`pd_survival_model`)
 
-> **Status (2027-01-02):** done. `notebooks/02_fwl_model.ipynb` ends with 27 candidate models that pass every Cox PH criterion. LengYi selected `MODEL_256` (`FDI_C_LAG6M` + `EXP_LAG6M`). The next step is the lifetime model.
+> **Status (2027-01-02):** done. `notebooks/02_fwl_model.ipynb` ends with 27 candidate models that pass every Cox PH criterion. LengYi selected `MODEL_261` (`FDI_C_LAG6M` + `LAB_LAG3M`), replacing `MODEL_256` because `EXP_LAG6M` is far outside its modelling range in 2025. The next step is the lifetime model.
 
 ## 1. How to work
 
@@ -51,9 +51,9 @@ actual(t) ~ Poisson(expected(t) * exp(b0 + b * x(t)))
 | 5. Fit and test | `run_cox_models()`, Cox PH model of Section 6 on the cell table. Every combination is tested, none is dropped | All 3,098 | Done |
 | 6. Assumptions | `assumption_mask()`, see below | Counts per criterion | Done |
 | 7. Candidates | `select_models()` | Models that pass every criterion | Done: 27 |
-| 8. Select and export | `model_objects()` to `model/fwl_model.pkl` | 27 models, selected `MODEL_256` | Done |
+| 8. Select and export | `model_objects()` to `model/fwl_model.pkl` | 27 models, selected `MODEL_261` | Done |
 | 9. Back-testing | `backtest_model()`, `plot_backtest()` | Report only | Done |
-| Out-of-time | `out_of_time_test()`, not in the notebook. Three windows after 36, 48 and 60 training months | Report only. Dropped as a criterion by LengYi after seeing that 1 of 27 passed (`COPD_MA9M_LAG12M` + `EXP_LAG6M`). `MODEL_256`: gains of -2%, 36% and -2% | Done |
+| Out-of-time | `out_of_time_test()`, not in the notebook. Three windows after 36, 48 and 60 training months | Report only. Dropped as a criterion by LengYi after seeing that 1 of 27 passed (`COPD_MA9M_LAG12M` + `EXP_LAG6M`). `MODEL_261`: gains of -10%, 33% and 11% | Done |
 
 **Step 2 trend check:** each MEV is refitted together with a linear time trend and must keep its sign and a HAC p-value < 0.05. The time trend is not used in later steps. Added on 2027-01-02 after seeing that 406 of 840 series passed, 281 of them explaining less than the time trend alone. LengYi rejected three other filters: dropping `_LN`, one lag per series, and a stricter q-value.
 
