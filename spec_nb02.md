@@ -1,6 +1,6 @@
 # Build Spec — NB02 Forward-looking Model (`pd_survival_model`)
 
-> **Status (2027-01-01):** work in progress. Steps 1–5 of the MEV selection are built and run in `notebooks/02_mev_feature_selection.ipynb`. Clustering must still be moved to `varclushi-opt` (Section 5, Step 3), so every count after Step 2 will change. The forward-looking model itself is not started.
+> **Status (2027-01-02):** done. `notebooks/02_fwl_model.ipynb` ends with 27 candidate models that pass every Cox PH criterion. LengYi selected `MODEL_256` (`FDI_C_LAG6M` + `EXP_LAG6M`). The next step is the lifetime model.
 
 ## 1. How to work
 
@@ -12,11 +12,9 @@
 
 ## 2. Where to continue
 
-1. Replace the `scipy` clustering in `cluster_selection()` with `varclushi-opt` and rerun the notebook.
-2. LengYi answers the open decisions in Section 7.
-3. Filter the candidates with the business rules and choose the final MEV combination.
-4. Build the forward-looking model (Section 6).
-5. Update `README.md`, Section 2.
+1. Build the lifetime model with `model/fwl_model.pkl`, `h0_by_segment.parquet` and `mev_transformed.parquet`.
+2. Use `predict_multiplier()` in `src/cox_model.py` for the multiplier per month. The MEVs must not be standardised before, the file holds the mean and standard deviation.
+3. The forward-looking conditional PD is `1 - (1 - h0) ** multiplier`. Use the calendar month of each `k`.
 
 ## 3. Inputs
 
@@ -47,19 +45,30 @@ actual(t) ~ Poisson(expected(t) * exp(b0 + b * x(t)))
 | Step | Method | Keeps | Status |
 |---|---|---|---|
 | 1. Transform | Same as `mev_transformation()` in `pd_cohort_model`: interpolation, `_C`, `_LN`, `_MA` (3, 6, 9, 12), then `_LAG` (3, 6, 9, 12). Standardised over the modelling months | 840 series | Done, identical to the original output |
-| 2. Univariate | One MEV at a time | Expected sign and Benjamini-Hochberg q-value < 0.05 | Done: 406 |
-| 3. Cluster | **`varclushi-opt`**, see below | Best 2 per cluster | **To do** |
-| 4. Combine | All combinations of 1–3 MEVs, at most one per cluster and per source MEV | Expected signs, p-value < 0.05, VIF < 5 | Built, rerun after Step 3 |
-| 5. Out-of-time | Expanding window: 36 training months, then 12-month test windows (3 folds) | Lower deviance than TTC in total, no sign change | Built, rerun after Step 3 |
-| 6. Final choice | LengYi chooses, with economic reasoning | One combination | To do |
+| 2. Univariate | One MEV at a time | Expected sign, Benjamini-Hochberg q-value < 0.05 and trend check, see below | Done: 111 (406 before the trend check) |
+| 3. Cluster | **`varclushi-opt`**, see below | Best 2 per cluster and rule | Done: 10 clusters, 31 MEVs |
+| 4. Combine | `get_combinations()`, same rules as `pd_cohort_model`: 1–3 MEVs, at most one per cluster and per source MEV | All allowed combinations | Done: 3,098 (31 / 394 / 2,673) |
+| 5. Fit and test | `run_cox_models()`, Cox PH model of Section 6 on the cell table. Every combination is tested, none is dropped | All 3,098 | Done |
+| 6. Assumptions | `assumption_mask()`, see below | Counts per criterion | Done |
+| 7. Candidates | `select_models()` | Models that pass every criterion | Done: 27 |
+| 8. Select and export | `model_objects()` to `model/fwl_model.pkl` | 27 models, selected `MODEL_256` | Done |
+| 9. Back-testing | `backtest_model()`, `plot_backtest()` | Report only | Done |
+| Out-of-time | `out_of_time_test()`, not in the notebook. Three windows after 36, 48 and 60 training months | Report only. Dropped as a criterion by LengYi after seeing that 1 of 27 passed (`COPD_MA9M_LAG12M` + `EXP_LAG6M`). `MODEL_256`: gains of -2%, 36% and -2% | Done |
+
+**Step 2 trend check:** each MEV is refitted together with a linear time trend and must keep its sign and a HAC p-value < 0.05. The time trend is not used in later steps. Added on 2027-01-02 after seeing that 406 of 840 series passed, 281 of them explaining less than the time trend alone. LengYi rejected three other filters: dropping `_LN`, one lag per series, and a stricter q-value.
 
 **Step 3 with `varclushi-opt`:** use `VarClusHi_Opt(data, maxeigval2 = 1, maxclus = None)`, as in `multivariate_selection()` of `pd_cohort_model`. Keep the top 2 per cluster by lowest `RS_Ratio` and the top 2 by highest `explained` (which replaces R²). A MEV is kept if it meets either rule.
 
 **Not used:** the time-shift test of chance results, rejected by LengYi. The R² > 50% rule of `pd_cohort_model`, because monthly defaults are much noisier than a 12-month ODR.
 
+**Steps 5–7, Cox PH criteria:** expected sign, HAC p-value < 0.05, VIF < 5, proportional hazards over `k` and over segments (> 0.05), linearity (> 0.05), Breusch-Godfrey with 12 lags (> 0.05), Engle-Granger (<= 0.10), and the same sign with p-value < 0.05 when any single month is left out. Non-informative censoring is not tested (LengYi's decision). Limits are in `COX_THRESHOLD`.
+
+- The proportional hazards and linearity p-values use a wild bootstrap in blocks of 6 months. In a simulation with the real residuals, chi-square p-values rejected true models between 0% and 47% of the time instead of 5%, depending on the variance used.
+- The segment test has 10 degrees of freedom on 12 blocks, so it can miss real differences. Check A/E per segment for the final model.
+
 ### Results with the earlier `scipy` clustering (for reference only)
 
-54 clusters, 90 MEVs, 94,026 combinations, 8,417 passed Step 4 and 3,083 passed Step 5. Of these, 176 beat TTC in all three test windows.
+54 clusters, 90 MEVs, 94,026 combinations, 8,417 passed the fit and 3,083 passed the out-of-time test. Of these, 176 beat TTC in all three test windows.
 
 | Combination | Total gain | 2017–18 | 2018–19 | 2019–20 |
 |---|---|---|---|---|
@@ -71,12 +80,13 @@ Gain = reduction in Poisson deviance against the TTC baseline.
 
 ### Known limits
 
-- Almost half of the series pass Step 2, because MEVs and defaults both move slowly over this period. Statistics alone cannot separate the candidates.
-- The out-of-time gain is optimistic: Steps 2–4 use all months, including the test months.
+- MEVs and defaults both move slowly over this period. The trend check removes `BROMO`, `WAGE`, `PIR`, `HHD`, `BROLP`, `CCI` and `UNEM` completely, which does not prove that they are irrelevant: a pure trend cannot be separated from time over 70 months.
+- Some MEVs pass the trend check but are almost a trend themselves (`GDP_MA12M`, levels of `MLR`; correlation with time of 0.98 or more). Review them if they reach the final combination.
+- The out-of-time gain is optimistic: Steps 2–7 use all months, including the test months.
 - Each month has only about 40–70 distinct defaulting accounts (18 in 2018-02), so monthly A/E is noisy.
 - Linear interpolation of quarterly MEVs uses the next quarter's value.
 
-## 6. Forward-looking model (proposed, not confirmed)
+## 6. Forward-looking model
 
 Discrete-time Cox proportional hazards on the cell table, with `h0` fixed as offset:
 
@@ -84,26 +94,25 @@ Discrete-time Cox proportional hazards on the cell table, with `h0` fixed as off
 h(segment, k, t) = 1 - (1 - h0(segment, k)) ** exp(b0 + b * x(t))
 ```
 
-- Binomial GLM with complementary log-log link in `statsmodels`, offset `ln(-ln(1 - h0))`.
+- Binomial likelihood with complementary log-log link and offset `ln(-ln(1 - h0))`, fitted by `run_cox_models()`. Checked against `statsmodels`.
 - One set of coefficients for all segments.
-- Standard errors clustered by calendar month.
+- Newey-West standard errors over calendar months (6 lags), which also allow for correlation within a month.
 - Compare A/E per year with `ae_by_year_ttc.parquet`, before and after the MEVs.
 - Check that the coefficients do not depend on the first months of `k`, where TL-GE fits poorly (`segment_2` at `k = 1`).
 
 ## 7. Open decisions for LengYi
 
-1. Should a candidate have to beat TTC in **all three** test windows? Recommended.
-2. Which MEVs must be used, and which do not suit a retail used-car portfolio (for example corporate debt)?
-3. Is the model in Section 6 accepted, with one set of coefficients for all segments?
-4. Are macroeconomic scenarios (base, upside, downside) available? `mev_data.csv` appears to hold historical values only.
+1. Are macroeconomic scenarios (base, upside, downside) available? `mev_data.csv` appears to hold historical values only.
 
 ## 8. Files
 
 | File | Status |
 |---|---|
-| `notebooks/02_mev_feature_selection.ipynb` | New |
+| `notebooks/02_fwl_model.ipynb` | New |
 | `src/mev.py`, `src/feature_selection.py` | New |
 | `data/raw/mev_data.csv` | New |
 | `src/config.py`, `src/plot_function.py` | Extended |
-| `requirements.txt` | `varclushi-opt` added |
+| `src/cox_model.py`, `model/fwl_model.pkl` | New |
+| `data/processed/mev_transformed.parquet`, `data/processed/mev_sign_transformed.parquet` | New |
+| `requirements.txt` | `varclushi-opt` and `joblib` added |
 | `spec_nb02.md` | New |

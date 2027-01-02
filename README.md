@@ -19,7 +19,7 @@ The implementation emphasizes:
 - One curve per segment, so that segments can differ in the timing of default as well as its level
 - A smooth curve that extends the observed data to 120 months
 
-The resulting PD term structures are intended for Stage 1 (12-month PD) and Stage 2 (lifetime PD). The current version is a through-the-cycle (TTC) baseline without forward-looking information.
+The resulting PD term structures are intended for Stage 1 (12-month PD) and Stage 2 (lifetime PD). The current version has a through-the-cycle (TTC) baseline and a forward-looking model. The lifetime PD with forward-looking information is not built yet.
 
 <div align="center">
 
@@ -27,7 +27,7 @@ The resulting PD term structures are intended for Stage 1 (12-month PD) and Stag
 |---|---|:---:|
 | 0. Model Segmentation | `01_ttc_baseline` | Done |
 | 1. TTC Baseline Model | `01_ttc_baseline` | Done |
-| 2. Forward-looking Model | | Not started |
+| 2. Forward-looking Model | `02_fwl_model` | Done |
 | 3. Lifetime Model | | Not started |
 
 </div>
@@ -38,7 +38,8 @@ pd_survival_model/
 ├── .devcontainer/
 │   └── devcontainer.json                         #Codespaces / Dev Container setup
 ├── notebooks/
-│   └── 01_ttc_baseline.ipynb
+│   ├── 01_ttc_baseline.ipynb
+│   └── 02_fwl_model.ipynb                        #MEV selection and Cox PH model
 ├── src/
 │   ├── __init__.py
 │   ├── data_io.py                                #R2 connection, load_data() and save_data()
@@ -49,14 +50,21 @@ pd_survival_model/
 │   ├── tlge.py                                   #TL-GE survival function and fit
 │   ├── pd_term.py                                #PD term structure
 │   ├── backtest.py                               #Backtests
+│   ├── mev.py                                    #MEV transformation and monthly target
+│   ├── feature_selection.py                      #Univariate selection, clustering and combinations
+│   ├── cox_model.py                              #Cox PH model, assumption tests and export
 │   └── plot_function.py
 ├── data/
+│   ├── raw/
+│   │   └── mev_data.csv                          #24 macroeconomic variables
 │   └── processed/
 │       ├── h0_by_segment.parquet
 │       ├── pd_term_structure.parquet
 │       ├── tlge_params.csv
 │       ├── ae_by_year_ttc.parquet
-│       └── backtest_summary.csv
+│       ├── backtest_summary.csv
+│       ├── mev_transformed.parquet
+│       └── mev_sign_transformed.parquet
 ├── images/                                       #Overview and figures exported from notebooks
 │   ├── ttc_base_overview.jpg
 │   ├── 01_km_vs_tlge.png
@@ -64,9 +72,15 @@ pd_survival_model/
 │   ├── 03_cum_pd_by_segment.png
 │   ├── 04_curve_fit_band.png
 │   ├── 05_ae_by_year.png
-│   └── 06_stability.png
+│   ├── 06_stability.png
+│   ├── 07_fwl_univariate.png
+│   ├── 08_fwl_cluster.png
+│   └── 09_fwl_backtest.png
+├── model/
+│   └── fwl_model.pkl                             #27 candidate models and the selected one
 ├── CLAUDE.md                                     #Data storage guidelines
 ├── spec_nb01.md                                  #Build specification of 01_ttc_baseline
+├── spec_nb02.md                                  #Build specification of 02_fwl_model
 ├── requirements.txt
 └── README.md
 ```
@@ -93,6 +107,8 @@ Small aggregated outputs are saved under `data/processed/` and tracked by git. T
 | `tlge_params.csv` | TL-GE parameters, weighted MSE and bound status |
 | `ae_by_year_ttc.parquet` | Actual, expected and A/E per segment and year |
 | `backtest_summary.csv` | One row per segment per test |
+| `mev_transformed.parquet` | 840 transformed MEV series per month, input of the lifetime model |
+| `mev_sign_transformed.parquet` | Type, expected sign and source MEV per series |
 
 </div>
 
@@ -452,7 +468,74 @@ The result uses the largest absolute change. The notebook plots both changes per
 - **Long-term PD relies on extrapolation.** About half of the 120-month PD of `segment_4`, and 40-45% for `segment_5` and `segment_6`, falls after the last observed month.
 
 ### 2. Forward-looking Model
-> Note: Not developed yet.
+**Result:** 27 candidate models pass every test. `MODEL_256` (`FDI_C_LAG6M` and `EXP_LAG6M`) is selected by the model owner. The candidate models are exported to `model/fwl_model.pkl` as input of the lifetime model.
+
+**Univariate selection:** each transformed MEV is fitted on its own to the monthly actual over expected defaults. It passes if it has the expected sign, a Benjamini-Hochberg q-value below 0.05, and passes the trend check.
+
+**Trend check:** the MEV is fitted again together with a linear time trend, and must keep its sign and a p-value below 0.05. The time trend is used for this check only. The rule was added after the first results, where 406 of 840 series passed and 281 of them explained less than the time trend alone. With the rule, 111 series pass.
+
+<p align="center">
+<img alt="Univariate analysis of 840 MEV series" src="images/07_fwl_univariate.png" />
+<br><em>One point per MEV series. Green series pass, orange series are significant with the expected sign but fail the trend check.</em>
+</p>
+
+**Clustering:** the 111 series form 10 clusters with `varclushi-opt`. The two lowest `RS_Ratio` and the two highest `explained` of each cluster are kept, which gives 31 MEVs.
+
+<p align="center">
+<img alt="MEV series of the 10 clusters" src="images/08_fwl_cluster.png" />
+<br><em>Standardised MEVs per cluster. Colored lines are the selected MEVs.</em>
+</p>
+
+**Combinations:** all combinations of 1 to 3 MEVs with at most one per cluster and per source MEV give 3,098 models.
+
+**Cox PH model:** every combination is fitted with a discrete-time Cox proportional hazards model on the cell table (segment, snapshot month and `k`), with the TTC baseline `h0` fixed:
+
+```math
+h(s, k, t) = 1 - \left(1 - h_0(s, k)\right)^{\exp\left(\beta_0 + \beta' x(t)\right)}
+```
+
+**Assumption tests:** all tests are run on all models, then the models that fail any of them are removed. `Remaining` counts the models that also pass every row above.
+
+<div align="center">
+
+| Criterion | Passes if | Passed | Remaining |
+|:---:|:---:|:---:|:---:|
+| Expected sign | As expected | 2,536 | 2,536 |
+| HAC p-value | < 0.05 | 606 | 591 |
+| VIF | < 5 | 2,911 | 591 |
+| Proportional hazards over `k` | p-value > 0.05 | 614 | 154 |
+| Proportional hazards over segments | p-value > 0.05 | 2,505 | 75 |
+| Linearity | p-value > 0.05 | 3,015 | 75 |
+| Breusch-Godfrey, 12 lags | p-value > 0.05 | 1,730 | 57 |
+| Engle-Granger | p-value <= 0.10 | 2,380 | 43 |
+| Leave one month out | Same sign and p-value < 0.05 | 225 | 27 |
+
+</div>
+
+The 27 remaining models are the candidate models.
+
+**Out-of-time test (report only):** the candidate models were also fitted on the first 36, 48 and 60 months to predict the following months. This was planned as a criterion and dropped after the results were seen. `MODEL_256` was about equal to the TTC baseline in two windows (gains of about -2% and -2%) and better in one (36%). Only `COPD_MA9M_LAG12M` + `EXP_LAG6M` beat TTC in all three.
+
+**Back-testing:** actual over expected defaults per year, on the same months as the fit. 2014 starts in May and 2020 has two months.
+
+<div align="center">
+
+| Year | TTC | `MODEL_256` |
+|:---:|:---:|:---:|
+| 2014 | 1.2533 | 1.1564 |
+| 2015 | 1.1175 | 1.0123 |
+| 2016 | 1.2003 | 1.0184 |
+| 2017 | 1.0482 | 1.0490 |
+| 2018 | 0.8160 | 0.9765 |
+| 2019 | 0.8713 | 0.9192 |
+| 2020 | 1.0886 | 1.2075 |
+
+</div>
+
+<p align="center">
+<img alt="Back-testing of MODEL_256" src="images/09_fwl_backtest.png" />
+<br><em>Actual against predicted monthly default rate of <code>MODEL_256</code>.</em>
+</p>
 
 ### 3. Lifetime Model
 > Note: Not developed yet.

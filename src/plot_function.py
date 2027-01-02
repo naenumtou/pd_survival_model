@@ -2,7 +2,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.figure import Figure
-from matplotlib.ticker import PercentFormatter
+from matplotlib.ticker import PercentFormatter, StrMethodFormatter
 
 from src.tlge import tlge_sf
 
@@ -331,43 +331,216 @@ def plot_stability(
     )
 
 
-def plot_mev_fit(
-    monthly: pd.DataFrame,
-    x: pd.DataFrame,
-    models: pd.DataFrame
+def plot_dep_var(
+    monthly: pd.DataFrame
 ) -> Figure:
 
     """
-    Plot monthly A/E against the multiplier fitted by each MEV model.
+    Plot the dependent variable of the forward-looking model.
 
     Description:
-        The fitted multiplier is exp(intercept + x * coef) from the fit on all
-        modelling months, so the plot is in-sample.
+        Same chart as plot_dep_var() in pd_cohort_model. The target is the
+        actual over expected ratio (left axis). The observed monthly default
+        rate is shown for reference (right axis).
 
     Args:
         monthly (pd.DataFrame)  : monthly_default() output.
-        x (pd.DataFrame)        : Standardised MEVs.
-        models (pd.DataFrame)   : Rows of oot_selection() output to plot.
+
+    Returns:
+        Figure: One panel with two vertical axes.
+    """
+
+    fig, ax = plt.subplots(figsize = (10, 6))
+    fig.suptitle("Historical dependent variable")
+    ax.plot(monthly.index, monthly["ae"], color = "#ffd500", linewidth = 2, label = "Actual / expected")
+    ax.set_ylabel("Actual / expected")
+    ax.yaxis.set_major_formatter(StrMethodFormatter("{x:.2f}"))
+
+    ax_r = ax.twinx()
+    ax_r.plot(
+        monthly.index, monthly["actual"] / monthly["n_at_risk"],
+        color = "#808080", linestyle = "--", linewidth = 2, label = "Monthly default rate"
+    )
+    ax_r.set_ylabel("Monthly default rate")
+    ax_r.yaxis.set_major_formatter(PercentFormatter(xmax = 1, decimals = 2))
+
+    lines, labels = ax.get_legend_handles_labels()
+    lines_r, labels_r = ax_r.get_legend_handles_labels()
+    ax.legend(lines + lines_r, labels + labels_r, loc = "upper right")
+    fig.tight_layout()
+    plt.close(fig) #Returned figure is displayed once by the notebook
+
+    return fig
+
+
+def plot_univariate(
+    univariate: pd.DataFrame,
+    alpha: float
+) -> Figure:
+
+    """
+    Plot the univariate result of every MEV.
+
+    Description:
+        Same chart as plot_univariate() in pd_cohort_model, with the
+        corrected p-value (q_value) on the horizontal axis and the explained
+        share of deviance instead of R-Square. There is no threshold on the
+        explained share. MEVs that are significant with the expected sign but
+        fail the trend check have their own category.
+
+    Args:
+        univariate (pd.DataFrame)   : univariate_selection() output.
+        alpha (float)               : Significance level after correction.
+
+    Returns:
+        Figure: One point per MEV.
+    """
+
+    significant = univariate["q_value"] < alpha
+    categories = {
+        "Not significant": (~significant, "#95a5a6"),
+        "Wrong sign": (significant & ~univariate["sign_ok"], "#e74c3c"),
+        "Fails trend check": (significant & univariate["sign_ok"] & ~univariate["trend_ok"], "#f39c12"),
+        "Pass": (univariate["pass"], "#2ecc71")
+    }
+    neg_log_q = -np.log10(univariate["q_value"].clip(lower = 1e-300))
+
+    fig, ax = plt.subplots(figsize = (10, 6))
+    for label, (mask, color) in categories.items():
+        ax.scatter(
+            neg_log_q[mask], univariate.loc[mask, "explained"],
+            c = color, label = f"{label} ({mask.sum()})",
+            alpha = 1.0 if label == "Pass" else 0.6,
+            s = 30 if label == "Pass" else 18,
+            linewidths = 1
+        )
+    ax.axvline(-np.log10(alpha), color = "red", linewidth = 0.8, linestyle = "--", alpha = 0.6, label = f"q = {alpha}")
+    ax.set_xlabel("-log10(q-value)")
+    ax.set_ylabel("Explained deviance")
+    ax.yaxis.set_major_formatter(PercentFormatter(xmax = 1, decimals = 0))
+    ax.set_title("Univariate analysis\n(q-value, explained deviance, sign and trend check)")
+    ax.legend(frameon = True, facecolor = "white", loc = "lower right")
+    fig.tight_layout()
+    plt.close(fig) #Returned figure is displayed once by the notebook
+
+    return fig
+
+
+def plot_cluster_timeseries(
+    x: pd.DataFrame,
+    clusters: pd.DataFrame
+) -> Figure:
+
+    """
+    Plot the MEVs of each cluster over the modelling months.
+
+    Description:
+        Same chart as plot_cluster_timeseries() in pd_cohort_model. Gray
+        lines are all MEVs of the cluster, colored lines are the selected
+        ones.
+
+    Args:
+        x (pd.DataFrame)            : Standardised MEVs.
+        clusters (pd.DataFrame)     : cluster_selection() output.
+
+    Returns:
+        Figure: One panel per cluster, three per row.
+    """
+
+    groups = clusters.groupby("cluster")
+    n_row = int(np.ceil(groups.ngroups / 3))
+    fig, axes = plt.subplots(n_row, 3, figsize = (20, 8 / 3 * n_row), sharex = True, sharey = True, squeeze = False, layout = "constrained")
+    fig.suptitle("Multivariate analysis\n(Variables clustering)")
+
+    for ax, (cluster, group) in zip(axes.flat, groups):
+        ax.plot(x.index, x[group.index], color = "#808080", alpha = 0.5, linewidth = 0.5)
+        ax.plot(x.index, x[group.index[group["selected"]]], linewidth = 2)
+        ax.yaxis.set_major_formatter(StrMethodFormatter("{x:.1f}"))
+        ax.set_title(f"Cluster - {cluster} ({len(group)} MEVs, {group["selected"].sum()} selected)")
+    for ax in axes.flat[groups.ngroups:]:
+        ax.set_visible(False)
+
+    fig.supylabel("Z-Score")
+    plt.close(fig) #Returned figure is displayed once by the notebook
+
+    return fig
+
+
+def plot_out_of_time(
+    monthly: pd.DataFrame,
+    table: pd.DataFrame,
+    multiplier: pd.DataFrame,
+    folds: pd.DataFrame
+) -> Figure:
+
+    """
+    Plot monthly A/E against the multiplier predicted for later months.
+
+    Description:
+        Every prediction comes from a fit on the months before its test
+        window. Dotted lines mark the start of each test window.
+
+    Args:
+        monthly (pd.DataFrame)      : monthly_default() output.
+        table (pd.DataFrame)        : Rows of the out_of_time_test() table to plot.
+        multiplier (pd.DataFrame)   : Predicted multiplier, test months x models.
+        folds (pd.DataFrame)        : Test windows.
 
     Returns:
         Figure: One panel per model.
     """
 
-    fig, axes = plt.subplots(len(models), 1, figsize = (14, 3.2 * len(models)), sharex = True, squeeze = False)
-    for ax, model in zip(axes.flat, models.itertuples()):
-        fitted = np.exp(model.intercept + x[list(model.members)].to_numpy() @ np.array(model.coef))
+    fig, axes = plt.subplots(len(table), 1, figsize = (14, 4 * len(table)), sharex = True, squeeze = False)
+    for ax, (name, members) in zip(axes.flat, table["members"].items()):
         ax.axhline(1, color = COLOR_TEXT, linewidth = 1, linestyle = "--", label = "TTC baseline")
         ax.plot(monthly.index, monthly["ae"], color = COLOR_KM, linewidth = 1.5, marker = "o", markersize = 4, label = "Actual / expected")
-        ax.plot(monthly.index, fitted, color = COLOR_FIT, linewidth = 2, label = "Fitted multiplier")
-        ax.set_title(" + ".join(model.members), fontsize = 11, loc = "left")
+        for i, fold in enumerate(folds.itertuples()):
+            part = multiplier.loc[fold.test_start:fold.test_end, name]
+            ax.plot(part.index, part, color = COLOR_FIT, linewidth = 2, label = "Predicted multiplier" if i == 0 else None)
+            ax.axvline(fold.test_start, color = COLOR_TEXT, linewidth = 1, linestyle = ":")
+        ax.set_title(f"{name}: {members}", fontsize = 11, loc = "left")
         ax.set_ylabel("Multiplier", color = COLOR_TEXT)
         ax.grid(color = COLOR_GRID, linewidth = 0.8)
         ax.spines[["top", "right"]].set_visible(False)
         ax.tick_params(colors = COLOR_TEXT, labelsize = 9)
 
     handles, labels = axes[0, 0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc = "upper center", ncol = 3, frameon = False)
-    fig.tight_layout(rect = (0, 0, 1, 0.96))
+    fig.legend(handles, labels, loc = "upper right", ncol = 3, frameon = False)
+    fig.tight_layout(rect = (0, 0, 1, 0.94))
+    plt.close(fig) #Returned figure is displayed once by the notebook
+
+    return fig
+
+
+def plot_backtest(
+    backtest: pd.DataFrame,
+    model_name: str
+) -> Figure:
+
+    """
+    Plot the actual against the predicted monthly default rate.
+
+    Description:
+        Both rates are defaults over accounts at risk in the calendar month.
+
+    Args:
+        backtest (pd.DataFrame)     : backtest_model() output.
+        model_name (str)            : Model name for the title.
+
+    Returns:
+        Figure: One panel.
+    """
+
+    rate = backtest[["actual", "predicted"]].div(backtest["n_at_risk"], axis = 0)
+
+    fig, ax = plt.subplots(figsize = (10, 6))
+    fig.suptitle(f"Back-testing: {model_name}")
+    ax.plot(rate.index, rate["actual"], color = "#ffd500", linewidth = 2, label = "Actual")
+    ax.plot(rate.index, rate["predicted"], color = "#808080", linewidth = 2, label = "Predicted")
+    ax.set_ylabel("Monthly default rate")
+    ax.yaxis.set_major_formatter(PercentFormatter(xmax = 1, decimals = 2))
+    ax.legend(frameon = True, facecolor = "white", loc = "upper right")
+    fig.tight_layout()
     plt.close(fig) #Returned figure is displayed once by the notebook
 
     return fig

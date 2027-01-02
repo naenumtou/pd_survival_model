@@ -65,9 +65,26 @@ MEV_SIGN = { #1: PD rises with the MEV, -1: PD falls, 0: either
 # Feature selection
 HAC_LAGS = 6
 FS_ALPHA = 0.05
-CLUSTER_CORR = 0.70
 N_PER_CLUSTER = 2
 MAX_MEV = 3
 MAX_VIF = 5
+
+# Cox PH model tests
+BG_LAGS = 12
+COX_THRESHOLD = {
+    "p_value": FS_ALPHA, #Below, HAC
+    "vif": MAX_VIF, #Below
+    "ph_k": 0.05, #Above
+    "ph_segment": 0.05, #Above
+    "linearity": 0.05, #Above
+    "autocorrelation": 0.05, #Above
+    "stationary": 0.10 #At most, as in pd_cohort_model
+}
+
+# Final forward-looking model
+FWL_MODEL_PATH = "../model/fwl_model.pkl"
+SELECTED_MODEL = "MODEL_256" #FDI_C_LAG6M + EXP_LAG6M, chosen by the model owner
+
+# Out-of-time test, not part of the notebook
 OOT_TRAIN_MONTHS = 36
 OOT_TEST_MONTHS = 12

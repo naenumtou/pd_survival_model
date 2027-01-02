@@ -1,11 +1,8 @@
-from itertools import combinations
-
 import numpy as np
 import pandas as pd
-from scipy.cluster.hierarchy import fcluster, linkage
-from scipy.spatial.distance import squareform
 from scipy.stats import t as student_t
 from statsmodels.stats.multitest import multipletests
+from varclushi_opt import VarClusHi_Opt
 
 
 def poisson_deviance(
@@ -138,10 +135,16 @@ def univariate_selection(
     Step 2: test every MEV on its own.
 
     Description:
-        A MEV passes if its coefficient has the expected sign and its HAC
-        p-value stays below alpha after the Benjamini-Hochberg correction for
-        the number of MEVs tested. explained is the share of the deviance of
-        a constant multiplier that the MEV removes.
+        A MEV passes if it meets every rule:
+            1. The coefficient has the expected sign.
+            2. The HAC p-value stays below alpha after the Benjamini-Hochberg
+               correction for the number of MEVs tested (q_value).
+            3. Trend check: refitted together with a linear time trend, the
+               MEV keeps the sign of its coefficient and a HAC p-value below
+               alpha. This removes MEVs that only share the trend of A/E. The
+               time trend is not used in any later step.
+        explained is the share of the deviance of a constant multiplier that
+        the MEV removes, without the time trend.
 
     Args:
         x (pd.DataFrame)        : Standardised MEVs.
@@ -164,7 +167,20 @@ def univariate_selection(
     table["q_value"] = multipletests(table["p_value"], method = "fdr_bh")[1]
     table["explained"] = 1 - fit["deviance"] / null
     table["sign_ok"] = (table["sign"] == 0) | (np.sign(table["coef"]) == table["sign"])
-    table["pass"] = table["sign_ok"] & (table["q_value"] < alpha)
+
+    # Trend check
+    trend = np.arange(len(x), dtype = float)
+    trend = np.broadcast_to((trend - trend.mean()) / trend.std(ddof = 1), x.shape[::-1])
+    with_trend = fit_batch(
+        x = np.stack([x.to_numpy().T, trend], axis = 2),
+        actual = actual,
+        expected = expected,
+        hac_lags = hac_lags
+    )
+    table["trend_coef"] = with_trend["coef"][:, 1]
+    table["trend_p_value"] = with_trend["p_value"][:, 1]
+    table["trend_ok"] = (np.sign(table["trend_coef"]) == np.sign(table["coef"])) & (table["trend_p_value"] < alpha)
+    table["pass"] = table["sign_ok"] & (table["q_value"] < alpha) & table["trend_ok"]
 
     return table.sort_values("explained", ascending = False)
 
@@ -172,7 +188,6 @@ def univariate_selection(
 def cluster_selection(
     x: pd.DataFrame,
     univariate: pd.DataFrame,
-    min_corr: float,
     n_select: int
 ) -> pd.DataFrame:
 
@@ -180,181 +195,94 @@ def cluster_selection(
     Step 3: group similar MEVs and keep the best of each group.
 
     Description:
-        Average-linkage clustering on 1 - |correlation|. Clusters are cut
-        where the average absolute correlation falls below min_corr. The
-        n_select MEVs with the highest explained share are kept per cluster.
+        Same variable clustering as multivariate_selection() in
+        pd_cohort_model. A cluster is split while its second eigenvalue is
+        above 1. A MEV is selected if it is among the n_select lowest
+        RS_Ratio or the n_select highest explained share of its cluster, so
+        a cluster keeps up to 2 * n_select MEVs. explained replaces the
+        R-Square of pd_cohort_model.
 
     Args:
         x (pd.DataFrame)            : Standardised MEVs.
         univariate (pd.DataFrame)   : univariate_selection() output.
-        min_corr (float)            : Average absolute correlation of the cut.
-        n_select (int)              : MEVs kept per cluster.
+        n_select (int)              : MEVs kept per cluster and rule.
 
     Returns:
-        pd.DataFrame: Passed MEVs with cluster and selected flag.
+        pd.DataFrame: Passed MEVs with cluster, RS_Own, RS_NC, RS_Ratio and
+            selected flag.
     """
 
     table = univariate[univariate["pass"]].copy()
-    if len(table) > 1:
-        distance = (1 - x[table.index].corr().abs()).clip(lower = 0).to_numpy(copy = True)
-        np.fill_diagonal(distance, 0)
-        tree = linkage(squareform(distance, checks = False), method = "average")
-        table["cluster"] = fcluster(tree, t = 1 - min_corr, criterion = "distance")
-    else:
-        table["cluster"] = 1
-    table["selected"] = table.groupby("cluster")["explained"].rank(method = "first", ascending = False) <= n_select
+    model = VarClusHi_Opt(x[table.index], maxeigval2 = 1, maxclus = None)
+    model.varclus()
+    table = table.join(model.rsquare.set_index("Variable")).rename(columns = {"Cluster": "cluster"})
+    table["cluster"] += 1 #Cluster number starts from 1
+
+    groups = table.groupby("cluster")
+    ratio_rank = groups["RS_Ratio"].rank(method = "first", ascending = True)
+    explained_rank = groups["explained"].rank(method = "first", ascending = False)
+    table["selected"] = (ratio_rank <= n_select) | (explained_rank <= n_select)
 
     return table
 
 
-def combination_selection(
-    x: pd.DataFrame,
+def get_combinations(
     clusters: pd.DataFrame,
-    monthly: pd.DataFrame,
-    max_mev: int,
-    max_vif: float,
-    hac_lags: int,
-    alpha: float
-) -> pd.DataFrame:
+    n_mev: int
+) -> list:
 
     """
-    Step 4: fit every allowed combination of the selected MEVs.
+    Step 4: list every allowed combination of the selected MEVs.
 
     Description:
-        A combination uses at most one MEV per cluster and per source MEV. It
-        passes if every coefficient has the expected sign and a HAC p-value
-        below alpha, and the largest VIF is below max_vif.
+        Same rules and search as get_combinations() in pd_cohort_model. A
+        combination must not contain two MEVs from the same cluster or from
+        the same source MEV.
 
     Args:
-        x (pd.DataFrame)            : Standardised MEVs.
         clusters (pd.DataFrame)     : cluster_selection() output.
-        monthly (pd.DataFrame)      : monthly_default() output.
-        max_mev (int)               : Largest number of MEVs per model.
-        max_vif (float)             : VIF limit.
-        hac_lags (int)              : Newey-West lags in months.
-        alpha (float)               : Significance level.
+        n_mev (int)                 : Number of MEVs per combination.
 
     Returns:
-        pd.DataFrame: One row per combination, highest explained share first.
+        list: Combinations, each a tuple of MEV names.
     """
 
     pool = clusters[clusters["selected"]]
-    actual, expected = monthly["actual"].to_numpy(dtype = float), monthly["expected"].to_numpy()
-    null = poisson_deviance(actual = actual, fitted = expected * actual.sum() / expected.sum())
-    cluster, source = pool["cluster"].to_dict(), pool["group"].to_dict()
-    tables = []
+    data = list(zip(pool.index, pool["cluster"], pool["group"]))
+    results = []
 
-    for size in range(1, max_mev + 1):
-        members = [
-            c for c in combinations(pool.index, size)
-            if len({cluster[m] for m in c}) == size and len({source[m] for m in c}) == size
-        ]
-        if not members:
-            continue
-        position = np.array([x.columns.get_indexer(list(c)) for c in members])
-        design = x.to_numpy()[:, position].transpose(1, 0, 2)
-        fit = fit_batch(x = design, actual = actual, expected = expected, hac_lags = hac_lags)
-        corr = design.transpose(0, 2, 1) @ design / (len(x) - 1) #MEVs are standardised
-        vif = np.diagonal(np.linalg.inv(corr), axis1 = 1, axis2 = 2).max(axis = 1)
-        sign = np.array([[pool.at[m, "sign"] for m in c] for c in members])
-        sign_ok = ((sign == 0) | (np.sign(fit["coef"][:, 1:]) == sign)).all(axis = 1)
-        tables.append(pd.DataFrame({
-            "members": members,
-            "n_mev": size,
-            "intercept": fit["coef"][:, 0],
-            "coef": [tuple(float(v) for v in c) for c in fit["coef"][:, 1:]],
-            "max_p_value": fit["p_value"][:, 1:].max(axis = 1),
-            "max_vif": vif,
-            "explained": 1 - fit["deviance"] / null,
-            "sign_ok": sign_ok
-        }))
+    def search(
+        start: int,
+        members: tuple,
+        used_clusters: frozenset,
+        used_groups: frozenset
+    ) -> None:
 
-    table = pd.concat(tables, ignore_index = True)
-    table["pass"] = table["sign_ok"] & (table["max_p_value"] < alpha) & (table["max_vif"] < max_vif)
+        """
+        Extend a combination with the MEVs that come after it.
 
-    return table.sort_values("explained", ascending = False, ignore_index = True)
+        Description:
+            Stops when the combination has n_mev members and adds it to
+            results.
 
+        Args:
+            start (int)                 : Position of the next MEV to try.
+            members (tuple)             : MEVs taken so far.
+            used_clusters (frozenset)   : Clusters taken so far.
+            used_groups (frozenset)     : Source MEVs taken so far.
 
-def oot_selection(
-    x: pd.DataFrame,
-    combos: pd.DataFrame,
-    monthly: pd.DataFrame,
-    train_months: int,
-    test_months: int,
-    hac_lags: int
-) -> dict:
+        Returns:
+            None: Results are collected in the outer list.
+        """
 
-    """
-    Step 5: refit on earlier months and predict later months.
+        if len(members) == n_mev:
+            results.append(members)
+            return
+        for i in range(start, len(data)):
+            name, cluster, group = data[i]
+            if cluster not in used_clusters and group not in used_groups:
+                search(i + 1, members + (name,), used_clusters | {cluster}, used_groups | {group})
 
-    Description:
-        The training window starts with train_months and grows by test_months.
-        Each fold predicts the following months, up to test_months. The gain
-        is 1 - deviance(model) / deviance(TTC) over all predicted months,
-        where TTC uses expected defaults without any MEV. A combination
-        passes if the gain is positive and no coefficient changes sign.
+    search(0, (), frozenset(), frozenset())
 
-    Args:
-        x (pd.DataFrame)        : Standardised MEVs.
-        combos (pd.DataFrame)   : combination_selection() output.
-        monthly (pd.DataFrame)  : monthly_default() output.
-        train_months (int)      : Length of the first training window.
-        test_months (int)       : Length of each test window.
-        hac_lags (int)          : Newey-West lags in months.
-
-    Returns:
-        dict: {
-            table (pd.DataFrame)        : passed combinations with OOT results,
-            constant_gain (float)       : gain of a constant multiplier without MEV,
-            folds (pd.DataFrame)        : first and last month of each test window
-        }
-    """
-
-    actual, expected = monthly["actual"].to_numpy(dtype = float), monthly["expected"].to_numpy()
-    n_month = len(monthly)
-    starts = list(range(train_months, n_month, test_months))
-    tests = [slice(s, min(s + test_months, n_month)) for s in starts]
-    ttc = [float(poisson_deviance(actual = actual[w], fitted = expected[w])) for w in tests]
-    constant = sum(
-        float(poisson_deviance(actual = actual[w], fitted = expected[w] * actual[:w.start].sum() / expected[:w.start].sum()))
-        for w in tests
-    )
-    tables = []
-
-    for _, group in combos[combos["pass"]].groupby("n_mev"):
-        position = np.array([x.columns.get_indexer(list(c)) for c in group["members"]])
-        design = x.to_numpy()[:, position].transpose(1, 0, 2)
-        full_sign = np.sign(np.array(group["coef"].tolist()))
-        stable = np.ones(len(group), dtype = bool)
-        fold_dev = []
-        for window in tests:
-            fit = fit_batch(
-                x = design[:, :window.start],
-                actual = actual[:window.start],
-                expected = expected[:window.start],
-                hac_lags = hac_lags
-            )
-            linear = fit["coef"][:, :1] + np.einsum("mtj,mj->mt", design[:, window], fit["coef"][:, 1:])
-            fold_dev.append(poisson_deviance(actual = actual[window], fitted = expected[window] * np.exp(linear)))
-            stable &= (np.sign(fit["coef"][:, 1:]) == full_sign).all(axis = 1)
-        fold_dev = np.array(fold_dev)
-        table = group.copy()
-        table["oot_gain"] = 1 - fold_dev.sum(axis = 0) / sum(ttc)
-        for i, dev in enumerate(fold_dev):
-            table[f"gain_fold_{i + 1}"] = 1 - dev / ttc[i]
-        table["worst_fold_gain"] = 1 - (fold_dev / np.array(ttc)[:, None]).max(axis = 0)
-        table["sign_stable"] = stable
-        tables.append(table)
-
-    result = pd.concat(tables, ignore_index = True) if tables else combos.head(0).assign(oot_gain = [], sign_stable = [])
-    result["oot_pass"] = (result["oot_gain"] > 0) & result["sign_stable"].astype(bool)
-
-    return {
-        "table": result.sort_values("oot_gain", ascending = False, ignore_index = True),
-        "constant_gain": float(1 - constant / sum(ttc)),
-        "folds": pd.DataFrame({
-            "train_end": [monthly.index[w.start - 1] for w in tests],
-            "test_start": [monthly.index[w.start] for w in tests],
-            "test_end": [monthly.index[w.stop - 1] for w in tests]
-        })
-    }
+    return results

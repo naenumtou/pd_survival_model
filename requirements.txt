@@ -9,3 +9,4 @@ matplotlib
 ipykernel
 lifelines
 varclushi-opt
+joblib
