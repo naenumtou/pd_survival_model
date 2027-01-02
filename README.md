@@ -67,6 +67,7 @@ pd_survival_model/
 │       └── mev_sign_transformed.parquet
 ├── images/                                       #Overview and figures exported from notebooks
 │   ├── ttc_base_overview.jpg
+│   ├── fwl_cox_overview.jpg
 │   ├── 01_km_vs_tlge.png
 │   ├── 02_h0_by_segment.png
 │   ├── 03_cum_pd_by_segment.png
@@ -469,6 +470,10 @@ The result uses the largest absolute change. The notebook plots both changes per
 - **Long-term PD relies on extrapolation.** About half of the 120-month PD of `segment_4`, and 40-45% for `segment_5` and `segment_6`, falls after the last observed month.
 
 ### 2. Forward-looking Model
+<p align="center">
+<img alt="Overview of the forward-looking model: target, MEV transformation, univariate, clustering, Cox PH model and back-testing" src="images/fwl_cox_overview.jpg" />
+</p>
+
 #### 2.1 Observed and Expected Defaults
 The TTC baseline gives the same PD in good and bad years. The forward-looking model explains the difference between observed and expected defaults with macroeconomic variables (MEV). A default is assigned to the calendar month in which it is observed, which is the snapshot month plus $k$. All segments and all $k$ in the same calendar month share the same MEV values.
 
