@@ -73,9 +73,10 @@ pd_survival_model/
 │   ├── 04_curve_fit_band.png
 │   ├── 05_ae_by_year.png
 │   ├── 06_stability.png
-│   ├── 07_fwl_univariate.png
-│   ├── 08_fwl_cluster.png
-│   └── 09_fwl_backtest.png
+│   ├── 07_fwl_dep_var.png
+│   ├── 08_fwl_univariate.png
+│   ├── 09_fwl_cluster.png
+│   └── 10_fwl_backtest.png
 ├── model/
 │   └── fwl_model.pkl                             #27 candidate models and the selected one
 ├── CLAUDE.md                                     #Data storage guidelines
@@ -468,74 +469,202 @@ The result uses the largest absolute change. The notebook plots both changes per
 - **Long-term PD relies on extrapolation.** About half of the 120-month PD of `segment_4`, and 40-45% for `segment_5` and `segment_6`, falls after the last observed month.
 
 ### 2. Forward-looking Model
-**Result:** 27 candidate models pass every test. `MODEL_256` (`FDI_C_LAG6M` and `EXP_LAG6M`) is selected by the model owner. The candidate models are exported to `model/fwl_model.pkl` as input of the lifetime model.
-
-**Univariate selection:** each transformed MEV is fitted on its own to the monthly actual over expected defaults. It passes if it has the expected sign, a Benjamini-Hochberg q-value below 0.05, and passes the trend check.
-
-**Trend check:** the MEV is fitted again together with a linear time trend, and must keep its sign and a p-value below 0.05. The time trend is used for this check only. The rule was added after the first results, where 406 of 840 series passed and 281 of them explained less than the time trend alone. With the rule, 111 series pass.
-
-<p align="center">
-<img alt="Univariate analysis of 840 MEV series" src="images/07_fwl_univariate.png" />
-<br><em>One point per MEV series. Green series pass, orange series are significant with the expected sign but fail the trend check.</em>
-</p>
-
-**Clustering:** the 111 series form 10 clusters with `varclushi-opt`. The two lowest `RS_Ratio` and the two highest `explained` of each cluster are kept, which gives 31 MEVs.
-
-<p align="center">
-<img alt="MEV series of the 10 clusters" src="images/08_fwl_cluster.png" />
-<br><em>Standardised MEVs per cluster. Colored lines are the selected MEVs.</em>
-</p>
-
-**Combinations:** all combinations of 1 to 3 MEVs with at most one per cluster and per source MEV give 3,098 models.
-
-**Cox PH model:** every combination is fitted with a discrete-time Cox proportional hazards model on the cell table (segment, snapshot month and `k`), with the TTC baseline `h0` fixed:
+#### 2.1 Observed and Expected Defaults
+The TTC baseline gives the same PD in good and bad years. The forward-looking model explains the difference between observed and expected defaults with macroeconomic variables (MEV). A default is assigned to the calendar month in which it is observed, which is the snapshot month plus $k$. All segments and all $k$ in the same calendar month share the same MEV values.
 
 ```math
-h(s, k, t) = 1 - \left(1 - h_0(s, k)\right)^{\exp\left(\beta_0 + \beta' x(t)\right)}
+\text{A/E}(t) = \frac{\text{actual}(t)}{\text{expected}(t)}, \qquad \text{expected}(t) = \sum_{s,\,k \,\in\, t} n(s, k) \, h_0(s, k)
 ```
 
-**Assumption tests:** all tests are run on all models, then the models that fail any of them are removed. `Remaining` counts the models that also pass every row above.
+The expected defaults already carry the effect of segment and account age, so the ratio shows the effect of the economy. Months before the first default are removed, which leaves 70 months from 2014-05 to 2020-02.
+
+<p align="center">
+<img width="990" height="593" alt="Monthly actual over expected defaults and default rate" src="images/07_fwl_dep_var.png" />
+</p>
+
+#### 2.2 Macroeconomics Variables Transformation
+A set of 24 macroeconomic variables is used, with the same data, expected signs and transformations as [pd_cohort_model](https://github.com/naenumtou/pd_cohort_model). The expected sign is the direction in which default rates move when the variable increases.
 
 <div align="center">
 
-| Criterion | Passes if | Passed | Remaining |
-|:---:|:---:|:---:|:---:|
-| Expected sign | As expected | 2,536 | 2,536 |
-| HAC p-value | < 0.05 | 606 | 591 |
-| VIF | < 5 | 2,911 | 591 |
-| Proportional hazards over `k` | p-value > 0.05 | 614 | 154 |
-| Proportional hazards over segments | p-value > 0.05 | 2,505 | 75 |
-| Linearity | p-value > 0.05 | 3,015 | 75 |
-| Breusch-Godfrey, 12 lags | p-value > 0.05 | 1,730 | 57 |
-| Engle-Granger | p-value <= 0.10 | 2,380 | 43 |
-| Leave one month out | Same sign and p-value < 0.05 | 225 | 27 |
+| No. | Macroeconomics variables | MEV | Sign with default | Reasons | Data type |
+|:---:|---|:---:|:---:|---|:---:|
+| 1 | Gross Domestic Product | GDP | Negative | The gross domestic product (GDP) is one of the primary indicators used to gauge the health of a country's economy. Therefore, an increase in GDP is expected to decrease in default rate. | Flow |
+| 2 | Foreign Direct Investment  | FDI | Negative | A high Net FDI indicates good economic condition in Thailand as open economies with good growth prospects attract large amounts of FDI. Hence, net FDI is expected to be negatively related to default rate. | Flow |
+| 3 | Household Debt | HHD | Positive | Debt affects borrower ability to repay loans. Higher household debt indicates that borrows are less likely to be able to make a repayment. | Flow |
+| 4 | Corporate Debt | COPD | Negative | High corporate debt indicate good bond market which also reflect good economic. Hence, the relationship with default rate is negative. | Flow |
+| 5 | Government Debt | GOVD | Positive | Government debt causes inflation increases and also default rate increases from inflation effects.  | Flow |
+| 6 | Government Expenditure | GOVE | Either | Higher government expenditure can support economic growth and lower default rates, but it also tends to rise as a counter-cyclical response during downturns when default rates are high. The direction is therefore not predefined and is determined by the model. | Flow |
+| 7 | Imports | IMP | Negative | Rising level of imports indicates robust domestic demand and a growing economy. The strengthening of economic activity is negatively related to the default rate. | Flow |
+| 8 | Exports | EXP | Negative | Higher exports stimulate economic growth by increasing the aggregate demand of the economy. Hence, it will decrease default rate as the economy is in a good condition. | Flow |
+| 9 | Policy Interest Rate  | PIR | Either | The interest rate the central bank charges financial institutions to borrow overnight. A higher policy rate raises lending costs and can increase default rates, but the policy rate is also cut in response to economic stress when default rates are rising. The direction is therefore not predefined and is determined by the model. | Rate |
+| 10 | Minimum Loan Rate | MLR | Positive | As the lending rate increases, the total cost of overall lending increases, leading to a increasing default rate. | Rate |
+| 11 | Nominal Effective Exchange Rate Index | NEER | Positive | High NEER indicates a stronger currency which hurts exports and increases default rate. | Index |
+| 12 | Real Effective Exchange Rate Index | REER | Positive | High REER indicates a stronger currency which hurts exports and increases default rate. | Index |
+| 13 | Wage | WAGE | Negative | A higher wage indicates that the borrower will be more likely to pay the loan. Due to increased wealth which will then decrease default rate. | Price |
+| 14 | Unemployment Rate | UNEM | Positive | Unemployment leads to forgone investment in economic growth as it indicates the cost of society for not fully running production. The relationship between business activities and unemployment rate is negative, hence the unemployment rate is assumed to be positively related to default rate. | Rate |
+| 15 | Consumer Confidence Index | CCI | Negative | The increase in Consumer Confidence Index indicates an increase in degree of optimism on the state of the economy that consumers are expressing through their activities of spending and saving. In a better economy, we expect a decreasing default rate. | Index |
+| 16 | Private Investment Index | PII | Negative | Higher investment indicates good economic performance, default rate should be decreased. | Index |
+| 17 | Business Sentiment Index | BSI | Negative | A higher Leading Indicator indicates the economics growth and borrower will be more likely to pay off the debt due to this increased wealth which will then decrease default rate. | Index |
+| 18 | Number of foreign tourists visiting Thailand | TOUR | Negative | A high number of tourists visiting Thailand indicates the economics growth and business will be more likely to gain income, which will then decrease default rate. | Flow |
+| 19 | Oil Price | BROLP | Positive | Oil prices affect the prices of many consumer goods. A rising oil price increases the living cost of the borrowers. Therefore, due to reduced wealth, default is positively related to oil price as business cost get more expensive with the increase in oil price. | Price |
+| 20 | Industrial Production Index | INDPRO | Negative | High Industrial Production Index indicates strong economic performance, default rate should be negatively decreased. | Index |
+| 21 | Capacity Utilization Rate | CAPU | Negative | High Capacity Utilization Rate indicates strong economic performance, default rate should be negatively decreased. | Index |
+| 22 | Broad Money | BROMO | Negative | High Broad money indicates strong economic performance, default rate should be negatively decreased. | Flow |
+| 23 | Foreign Reserve | FRES | Negative | A large foreign reserve indicates strong economic performance, default rate should be negatively decreased. | Flow |
+| 24 | Labour Index | LAB | Negative | High labour index indicates the strengthening labour market, with increased employment or wages. As a result, the default rate is expected to decreased. | Index |
 
 </div>
 
-The 27 remaining models are the candidate models.
+Quarterly variables are interpolated to months. Each MEV is then transformed, and the lags are applied to the original and to every transformed series.
 
-**Out-of-time test (report only):** the candidate models were also fitted on the first 36, 48 and 60 months to predict the following months. This was planned as a criterion and dropped after the results were seen. `MODEL_256` was about equal to the TTC baseline in two windows (gains of about -2% and -2%) and better in one (36%). Only `COPD_MA9M_LAG12M` + `EXP_LAG6M` beat TTC in all three.
+<div align="center">
 
-**Back-testing:** actual over expected defaults per year, on the same months as the fit. 2014 starts in May and 2020 has two months.
+| Transformation | Formula |
+|---|---|
+| Year-on-Year Changed (Rate) | $MEV_{t} - MEV_{t-12}$ |
+| Year-on-Year Changed (Non-Rate) |  $(MEV_{t} - MEV_{t-12}) / MEV_{t-12}$ |
+| Natural log transformation | $LN(MEV_{t})$ |
+| Moving average | $(MEV_{t} + MEV_{t-1} + ... + MEV_{t-n+1}) / n$, n = 3, 6, 9, 12  |
+| Leading indicator | $MEV_{t-l}$, l = 3, 6, 9, 12 |
+
+</div>
+
+```
+[MEV(s) Transformation]
+=== Result ===
+Total MEV(s): 840
+Export: data/processed/mev_transformed.parquet
+Export: data/processed/mev_sign_transformed.parquet
+```
+
+#### 2.3 Univariate Analysis
+Each of the 840 series is fitted on its own to the monthly defaults with a Poisson model, where the expected defaults are the offset. P-values use the HAC (Newey-West) covariance with 6 lags. A series is retained if it meets all of the following criteria:
+- The coefficient follows the expected sign. For MEV(s) with an expected sign of "Either", both directions are allowed.
+- The q-value is below 5%. This is the p-value after the Benjamini-Hochberg correction for 840 tests.
+- It passes the trend check: fitted again together with a linear time trend, it keeps its sign and a p-value below 5%. The time trend is used for this check only.
+
+<p align="center">
+<img width="990" height="590" alt="Univariate analysis of 840 MEV series" src="images/08_fwl_univariate.png" />
+</p>
+
+```
+[Univariate analysis]
+=== Result ===
+Number of passed variables: 111 (406 before the trend check)
+```
+
+> Note: The trend check was added after the first results, where 281 of the 406 passed series explained less than the time trend alone. A series that fails is not proven to be irrelevant, because a pure trend cannot be separated from time over 70 months.
+
+#### 2.4 Multivariate Analysis
+The passed series are grouped by variable clustering with [varclushi_opt](https://github.com/naenumtou/varclushi_opt/tree/master). Series in the same cluster are highly correlated with each other and less correlated with the other clusters. A series is retained if it meets at least one of the following criteria:
+- Top 2 lowest R-Square ratio per cluster
+- Top 2 highest explained deviance per cluster
+
+<p align="center">
+<img width="1005" height="539" alt="MEV series of the 10 clusters, selected series in color" src="images/09_fwl_cluster.png" />
+</p>
+
+All possible combinations of 1 to 3 variables are then listed with the following constraints:
+- A single combination must not include more than one variable from the same cluster.
+- A single combination must not include more than one variable originating from the same pre-transformation group.
+
+```
+=== Result ===
+Number of clusters: 10
+Number of passed variables: 31
+
+[Possible combinations of 1 variable(s)]
+    Number of combinations: 31
+[Possible combinations of 2 variable(s)]
+    Number of combinations: 394
+[Possible combinations of 3 variable(s)]
+    Number of combinations: 2673
+
+Total combination for Cox PH model: 3098
+```
+
+#### 2.5 Cox Proportional Hazards Model
+Every combination is fitted with a discrete-time Cox proportional hazards model on 24,340 cells of segment, snapshot month and $k$. The TTC baseline $h_0$ of Section 1.3 is fixed, so only the intercept and the MEV coefficients are estimated:
+
+```math
+h(s, k, t) = 1 - \left(1 - h_0(s, k)\right)^{\exp\left(\beta_0 + \beta_1 x_1(t) + \beta_2 x_2(t) + \beta_3 x_3(t)\right)}
+```
+
+All tests are run on all combinations first. The combinations that fail any of them are then removed.
+
+<div align="center">
+
+| Category | Description | Common tests | Risk (if not satisfied) | Passed criteria |
+|:---:|---|---|---|:---:|
+| Expected sign | Coefficients follow the expected sign | Sign of each coefficient | The model contradicts economic reasoning | As expected |
+| p-value significant | Coefficients are significant | HAC p-value | The MEV effect may be chance | < 0.05 |
+| Multicollinearity | MEV(s) are not strongly linearly related | Variance inflation factor (VIF) | Imprecise coefficients | < 5 |
+| Proportional hazards over $k$ | The MEV effect is the same for every account age | MEV x log($k$) | PD moves too much at some ages and too little at others | > 0.05 |
+| Proportional hazards over segments | The MEV effect is the same for every segment | MEV effect x segment | PD of some segments reacts wrongly | > 0.05 |
+| Linearity | The MEV effect on the log hazard is linear | Squared MEV effect | Wrong PD in extreme scenarios | > 0.05 |
+| Residual autocorrelation | Monthly residuals are not autocorrelated | Breusch-Godfrey, 12 lags | Inaccurate p-values | > 0.05 |
+| Residual stationary | Monthly residuals are stationary | Engle-Granger | Spurious relationship | <= 0.1 |
+| Influential month | The result does not depend on one month | Refit without each of the 70 months | Unstable coefficients | Same sign and < 0.05 in every refit |
+
+</div>
+
+The p-values of the proportional hazards and linearity tests come from a wild bootstrap in blocks of 6 months. Non-informative censoring is an assumption of the model and is not tested.
+
+<div align="center">
+
+| Category | Passed | Remaining |
+|:---:|:---:|:---:|
+| Expected sign | 2,536 | 2,536 |
+| p-value significant | 606 | 591 |
+| Multicollinearity | 2,911 | 591 |
+| Proportional hazards over $k$ | 614 | 154 |
+| Proportional hazards over segments | 2,505 | 75 |
+| Linearity | 3,015 | 75 |
+| Residual autocorrelation | 1,730 | 57 |
+| Residual stationary | 2,380 | 43 |
+| Influential month | 225 | **27** |
+
+</div>
+
+`Passed` counts each test on its own. `Remaining` counts the combinations that also pass every test above it. The 27 remaining combinations are the candidate models. `MODEL_256` has the highest explained share (33.37%) and is selected:
+
+<div align="center">
+
+| Variable | Coefficient | HAC p-value | VIF |
+|:---:|:---:|:---:|:---:|
+| Intercept | 0.0117 | 0.5624 | |
+| `FDI_C_LAG6M` | -0.0943 | 0.0000 | 1.1428 |
+| `EXP_LAG6M` | -0.0776 | 0.0002 | 1.1428 |
+
+</div>
+
+The coefficients belong to standardised MEV(s). All candidate models are exported to `model/fwl_model.pkl` with the mean and standard deviation of each MEV, as input of the lifetime model.
+
+#### 2.6 Model Back-testing
+The model back-testing compares the actual with the predicted monthly default rate of `MODEL_256`, on the same months as the fit.
+
+<p align="center">
+<img width="990" height="593" alt="Actual against predicted monthly default rate of MODEL_256" src="images/10_fwl_backtest.png" />
+</p>
+
+Actual over expected defaults per year, before and after the MEV(s):
 
 <div align="center">
 
 | Year | TTC | `MODEL_256` |
 |:---:|:---:|:---:|
-| 2014 | 1.2533 | 1.1564 |
+| 2014 (From May) | 1.2533 | 1.1564 |
 | 2015 | 1.1175 | 1.0123 |
 | 2016 | 1.2003 | 1.0184 |
 | 2017 | 1.0482 | 1.0490 |
 | 2018 | 0.8160 | 0.9765 |
 | 2019 | 0.8713 | 0.9192 |
-| 2020 | 1.0886 | 1.2075 |
+| 2020 (To February) | 1.0886 | 1.2075 |
 
 </div>
 
-<p align="center">
-<img alt="Back-testing of MODEL_256" src="images/09_fwl_backtest.png" />
-<br><em>Actual against predicted monthly default rate of <code>MODEL_256</code>.</em>
-</p>
+> Note: An out-of-time test was planned as a criterion and dropped after the results were seen. Fitted on the first 36, 48 and 60 months, `MODEL_256` predicts the following months about as well as TTC in two windows and better in one.
 
 ### 3. Lifetime Model
 > Note: Not developed yet.
